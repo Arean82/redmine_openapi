@@ -1,0 +1,5 @@
+extends:
+  - spectral:oas
+rules:
+  # A route-derived document has no maintainer contact to declare.
+  info-contact: off

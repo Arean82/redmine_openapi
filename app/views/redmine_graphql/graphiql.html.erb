@@ -1,13 +1,13 @@
 <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
-  <h2 style="margin:0;">GraphQL Explorer</h2>
+  <h2 style="margin:0;"><%= l(:label_graphql_explorer) %></h2>
   <div>
-    <%= link_to 'Back to OpenAPI Docs', openapi_docs_path, class: 'button', data: { turbo: false } %>
+    <%= link_to l(:label_back_to_openapi_docs), openapi_docs_path, class: 'button', data: { turbo: false } %>
   </div>
 </div>
 
 <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
   <div>
-    <label style="font-weight:600; display:block; margin-bottom:6px;">GraphQL Query</label>
+    <label style="font-weight:600; display:block; margin-bottom:6px;"><%= l(:label_graphql_query) %></label>
     <textarea id="gql-query" rows="14" style="width:100%; font-family:monospace; font-size:13px; padding:10px; border:1px solid #cbd5e1; border-radius:6px;">{
   currentUser {
     id
@@ -27,12 +27,12 @@
   }
 }</textarea>
     <div style="margin-top:8px;">
-      <button type="button" class="small" onclick="runGraphqlQuery()">Run Query</button>
+      <button type="button" class="small" onclick="runGraphqlQuery()"><%= l(:label_graphql_run_query) %></button>
     </div>
   </div>
   <div>
-    <label style="font-weight:600; display:block; margin-bottom:6px;">Response (JSON)</label>
-    <pre id="gql-result" style="background:#0f172a; color:#e2e8f0; padding:12px; border-radius:6px; min-height:260px; max-height:420px; overflow:auto; font-size:12.5px; margin:0;">Click "Run Query" to execute against /graphql</pre>
+    <label style="font-weight:600; display:block; margin-bottom:6px;"><%= l(:label_graphql_response) %></label>
+    <pre id="gql-result" style="background:#0f172a; color:#e2e8f0; padding:12px; border-radius:6px; min-height:260px; max-height:420px; overflow:auto; font-size:12.5px; margin:0;"><%= l(:label_graphql_response_hint) %></pre>
   </div>
 </div>
 
@@ -40,10 +40,15 @@
   function runGraphqlQuery() {
     var query = document.getElementById('gql-query').value;
     var out = document.getElementById('gql-result');
+    var meta = document.querySelector('meta[name="csrf-token"]');
     out.textContent = 'Running...';
     fetch('<%= url_for(controller: "redmine_graphql", action: "execute") %>', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'X-CSRF-Token': meta ? meta.getAttribute('content') : ''
+      },
       body: JSON.stringify({ query: query })
     })
     .then(function(r) { return r.json(); })

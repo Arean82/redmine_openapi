@@ -57,5 +57,21 @@ if defined?(GraphQL::Schema)
 
   class RedmineOpenapiSchema < GraphQL::Schema
     query(RedmineOpenapiTypes::QueryType)
+
+    # Bound the work a single query can trigger.
+    max_depth 10 if respond_to?(:max_depth)
+    max_complexity 300 if respond_to?(:max_complexity)
+
+    def self.available?
+      true
+    end
+  end
+else
+  # The graphql gem is not installed. The constant must still be defined so
+  # Zeitwerk can eager load this file without breaking the application boot.
+  class RedmineOpenapiSchema
+    def self.available?
+      false
+    end
   end
 end

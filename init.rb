@@ -1,3 +1,7 @@
+Redmine::AccessControl.map do |map|
+  map.permission :view_api_documentation, {}, read: true
+end
+
 Redmine::Plugin.register :redmine_openapi do
   name 'Redmine OpenAPI & GraphQL'
   author 'Arean Narrayan'
@@ -18,7 +22,7 @@ Redmine::Plugin.register :redmine_openapi do
 
   menu :admin_menu, :redmine_openapi,
        { controller: 'openapi', action: 'docs' },
-       caption: 'API Docs (OpenAPI)',
+       caption: :label_api_documentation,
        icon: 'help',
        html: { class: 'icon icon-help' }
 end

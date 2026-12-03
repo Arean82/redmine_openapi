@@ -1,8 +1,8 @@
 <div style="background:#fff; border:1px solid #dde3ea; border-radius:8px; padding:18px 22px; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
-  <h3 style="margin:0 0 14px 0; font-size:12px; text-transform:uppercase; letter-spacing:0.6px; color:#3c6ea6;">OpenAPI &amp; GraphQL Settings</h3>
+  <h3 style="margin:0 0 14px 0; font-size:12px; text-transform:uppercase; letter-spacing:0.6px; color:#3c6ea6;"><%= l(:label_openapi_settings) %></h3>
   <div class="box tabular settings" style="border:none; box-shadow:none; padding:0; margin:0;">
     <p>
-      <label for="settings_ui_engine">Documentation UI</label>
+      <label for="settings_ui_engine"><%= l(:label_openapi_ui_engine) %></label>
       <%= select_tag 'settings[ui_engine]',
             options_for_select([
               ['Swagger UI (Interactive)', 'swagger'],
@@ -12,12 +12,12 @@
             id: 'settings_ui_engine' %>
     </p>
     <p>
-      <label for="settings_base_path">Base Path</label>
+      <label for="settings_base_path"><%= l(:label_openapi_base_path) %></label>
       <%= text_field_tag 'settings[base_path]', @settings['base_path'].presence || 'openapi', id: 'settings_base_path', size: 25 %>
-      <em class="info">Docs at /&lt;path&gt;, JSON at /&lt;path&gt;.json, YAML at /&lt;path&gt;.yaml (restart required on path change).</em>
+      <em class="info"><%= l(:label_openapi_base_path_hint) %></em>
     </p>
     <p>
-      <label for="settings_spec_version">Default OpenAPI Spec Version</label>
+      <label for="settings_spec_version"><%= l(:label_openapi_default_spec_version) %></label>
       <%= select_tag 'settings[spec_version]',
             options_for_select([
               ['OpenAPI 3.0.3', '3.0.3'],
@@ -27,19 +27,21 @@
             id: 'settings_spec_version' %>
     </p>
     <p>
-      <label for="settings_include_plugins">Include Installed Plugin Routes</label>
+      <label for="settings_include_plugins"><%= l(:label_openapi_include_plugins) %></label>
       <%= hidden_field_tag 'settings[include_plugins]', '0' %>
       <%= check_box_tag 'settings[include_plugins]', '1', @settings['include_plugins'].to_s == '1', id: 'settings_include_plugins' %>
     </p>
     <p>
-      <label for="settings_enable_graphql">Enable GraphQL &amp; GraphiQL Explorer</label>
+      <label for="settings_enable_graphql"><%= l(:label_openapi_enable_graphql) %></label>
       <%= hidden_field_tag 'settings[enable_graphql]', '0' %>
       <%= check_box_tag 'settings[enable_graphql]', '1', @settings['enable_graphql'].to_s == '1', id: 'settings_enable_graphql' %>
+      <em class="info"><%= l(:label_openapi_enable_graphql_hint) %></em>
     </p>
     <p>
-      <label for="settings_require_login">Require Login to View API Docs</label>
+      <label for="settings_require_login"><%= l(:label_openapi_require_login) %></label>
       <%= hidden_field_tag 'settings[require_login]', '0' %>
       <%= check_box_tag 'settings[require_login]', '1', @settings['require_login'].to_s == '1', id: 'settings_require_login' %>
+      <em class="info"><%= l(:label_openapi_require_login_hint) %></em>
     </p>
   </div>
 </div>

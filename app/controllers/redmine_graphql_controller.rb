@@ -1,23 +1,29 @@
 class RedmineGraphqlController < ApplicationController
-  skip_before_action :verify_authenticity_token, only: [:execute]
+  API_DOCS_PERMISSION = :view_api_documentation
+
+  # Browser requests keep CSRF protection; API clients authenticate with a key
+  # or an Authorization header and cannot carry a Rails CSRF token.
+  skip_before_action :verify_authenticity_token, only: [:execute], if: :api_client_request?
   accept_api_auth :execute
-  before_action :check_graphql_enabled
+  before_action :check_graphql_access
 
   def execute
-    unless defined?(GraphQL::Schema)
-      return render json: { error: 'graphql gem is not installed. Run bundle install.' }, status: :service_unavailable
+    unless RedmineOpenapiSchema.available?
+      return render json: {errors: [{message: 'GraphQL support is not installed. Run bundle install.'}]},
+                    status: :service_unavailable
     end
 
     variables = prepare_variables(params[:variables])
     result = RedmineOpenapiSchema.execute(
       params[:query],
       variables: variables,
-      context: { current_user: User.current },
+      context: {current_user: User.current},
       operation_name: params[:operationName]
     )
     render json: result
   rescue StandardError => e
-    render json: { errors: [{ message: e.message }] }, status: :internal_server_error
+    Rails.logger.error("redmine_openapi GraphQL error: #{e.class}: #{e.message}")
+    render json: {errors: [{message: 'Internal server error'}]}, status: :internal_server_error
   end
 
   def graphiql
@@ -26,11 +32,30 @@ class RedmineGraphqlController < ApplicationController
 
   private
 
-  def check_graphql_enabled
-    cfg = Setting.plugin_redmine_openapi || {}
-    return render_404 unless cfg['enable_graphql'].to_s == '1'
+  def plugin_settings
+    @plugin_settings ||=
+      begin
+        defaults = (Redmine::Plugin.find(:redmine_openapi).settings || {})[:default] || {}
+        defaults.merge(Setting.plugin_redmine_openapi || {})
+      rescue StandardError
+        Setting.plugin_redmine_openapi || {}
+      end
+  end
 
-    require_login if cfg['require_login'].to_s == '1'
+  def check_graphql_access
+    return render_404 unless plugin_settings['enable_graphql'].to_s == '1'
+
+    if plugin_settings['require_login'].to_s == '1' && !require_login
+      return false
+    end
+
+    return true if User.current.allowed_to_globally?(API_DOCS_PERMISSION)
+
+    deny_access
+  end
+
+  def api_client_request?
+    api_key_from_request.present? || request.authorization.present?
   end
 
   def prepare_variables(variables_param)

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= l(:label_openapi_documentation) %></title>
+  <% if @engine == 'rapidoc' %>
+    <script type="module" src="<%= asset_path('plugin_assets/redmine_openapi/rapidoc-min.js') %>"></script>
+  <% elsif @engine == 'elements' %>
+    <link rel="stylesheet" href="<%= asset_path('plugin_assets/redmine_openapi/elements-styles.min.css') %>">
+    <script src="<%= asset_path('plugin_assets/redmine_openapi/elements-web-components.min.js') %>"></script>
+  <% else %>
+    <link rel="stylesheet" href="<%= asset_path('plugin_assets/redmine_openapi/swagger-ui.css') %>">
+    <script src="<%= asset_path('plugin_assets/redmine_openapi/swagger-ui-bundle.js') %>"></script>
+    <script src="<%= asset_path('plugin_assets/redmine_openapi/swagger-ui-standalone-preset.js') %>"></script>
+  <% end %>
+  <style>
+    html, body { margin: 0; padding: 0; height: 100%; }
+    #openapi-status { font: 13px/1.6 system-ui, sans-serif; color: #475569; padding: 16px; }
+  </style>
+</head>
+<body>
+  <% if @engine == 'rapidoc' %>
+    <rapi-doc id="openapi-viewer" render-style="read" style="height:100vh;width:100%;"></rapi-doc>
+  <% elsif @engine == 'elements' %>
+    <elements-api id="openapi-viewer" router="hash" layout="sidebar"></elements-api>
+  <% else %>
+    <div id="openapi-viewer"></div>
+  <% end %>
+  <div id="openapi-status"><%= l(:label_openapi_loading) %></div>
+
+  <script>
+    (function () {
+      var engine = <%= @engine.to_json.html_safe %>;
+      var specUrl = <%= @spec_url.to_json.html_safe %>;
+      var status = document.getElementById('openapi-status');
+      var target = document.getElementById('openapi-viewer');
+
+      function hideStatus() {
+        if (status && status.parentNode) {
+          status.parentNode.removeChild(status);
+          status = null;
+        }
+      }
+
+      // The bundled Swagger UI renders OpenAPI 3.0 only.
+      function swaggerSpec(spec) {
+        var version = String(spec.openapi || '');
+        if (version.indexOf('3.1') !== 0 && version.indexOf('3.2') !== 0) {
+          return spec;
+        }
+        var copy = Object.assign({}, spec);
+        copy.openapi = '3.0.3';
+        delete copy.jsonSchemaDialect;
+        return copy;
+      }
+
+      function render(spec) {
+        hideStatus();
+        if (engine === 'rapidoc') {
+          customElements.whenDefined('rapi-doc').then(function () { target.loadSpec(spec); });
+        } else if (engine === 'elements') {
+          customElements.whenDefined('elements-api').then(function () { target.apiDescriptionDocument = spec; });
+        } else {
+          SwaggerUIBundle({
+            spec: swaggerSpec(spec),
+            dom_id: '#openapi-viewer',
+            deepLinking: false,
+            presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
+            layout: 'BaseLayout'
+          });
+        }
+      }
+
+      fetch(specUrl, {headers: {'Accept': 'application/json'}})
+        .then(function (response) {
+          if (!response.ok) {
+            throw new Error('HTTP ' + response.status);
+          }
+          return response.json();
+        })
+        .then(render)
+        .catch(function (error) {
+          if (status) {
+            status.textContent = <%= l(:label_openapi_load_failed).to_json.html_safe %> + ' ' + error.message;
+          }
+        });
+    })();
+  </script>
+</body>
+</html>

@@ -4,16 +4,16 @@
 
 <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:14px; padding:10px 14px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px;">
   <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-    <strong style="font-size:15px;">OpenAPI Documentation</strong>
-    <label style="font-size:12.5px;">Spec:
-      <select onchange="window.location.href = '<%= openapi_docs_path %>?spec=' + encodeURIComponent(this.value) + '&ui=<%= @ui_engine %>'">
+    <strong style="font-size:15px;"><%= l(:label_openapi_documentation) %></strong>
+    <label style="font-size:12.5px;"><%= l(:label_openapi_spec_version) %>:
+      <select onchange="window.location.href = '<%= openapi_docs_path %>?spec_version=' + encodeURIComponent(this.value) + '&ui_engine=<%= @ui_engine %>'">
         <% %w[3.0.3 3.1.0 3.2.0].each do |v| %>
           <option value="<%= v %>" <%= 'selected' if @spec_version == v %>>OpenAPI <%= v %></option>
         <% end %>
       </select>
     </label>
-    <label style="font-size:12.5px;">UI:
-      <select onchange="window.location.href = '<%= openapi_docs_path %>?spec=<%= @spec_version %>&ui=' + encodeURIComponent(this.value)">
+    <label style="font-size:12.5px;"><%= l(:label_openapi_ui_engine) %>:
+      <select onchange="window.location.href = '<%= openapi_docs_path %>?spec_version=<%= @spec_version %>&ui_engine=' + encodeURIComponent(this.value)">
         <option value="swagger"  <%= 'selected' if @ui_engine == 'swagger'  %>>Swagger UI</option>
         <option value="rapidoc"  <%= 'selected' if @ui_engine == 'rapidoc'  %>>RapiDoc</option>
         <option value="elements" <%= 'selected' if @ui_engine == 'elements' %>>Stoplight Elements</option>
@@ -21,75 +21,18 @@
     </label>
   </div>
   <div style="display:flex; align-items:center; gap:8px;">
-    <%= link_to 'Download JSON', @spec_url, download: 'openapi.json', class: 'button' %>
-    <%= link_to 'Download YAML', @yaml_url, download: 'openapi.yaml', class: 'button' %>
+    <%= link_to l(:label_openapi_download_json), @spec_url, download: 'openapi.json', class: 'button' %>
+    <%= link_to l(:label_openapi_download_yaml), @yaml_url, download: 'openapi.yaml', class: 'button' %>
     <% if @graphql_on %>
-      <%= link_to 'GraphQL Explorer', redmine_graphql_docs_path, class: 'button', data: { turbo: false } %>
+      <%= link_to l(:label_graphql_explorer), redmine_graphql_docs_path, class: 'button', data: { turbo: false } %>
     <% end %>
   </div>
 </div>
 
-<% if @ui_engine == 'rapidoc' %>
-  <% rapidoc_src = javascript_include_tag('rapidoc-min', plugin: 'redmine_openapi').split('src="').last.split('"').first %>
-  <iframe id="rapidoc-frame" style="width:100%; height:82vh; border:1px solid #e2e8f0; border-radius:8px; background:#fff;"></iframe>
-  <script>
-    (function() {
-      var frame = document.getElementById('rapidoc-frame');
-      var doc = frame.contentDocument || frame.contentWindow.document;
-      window.__rapidocSpec = <%= @spec_data.to_json.html_safe %>;
-      doc.open();
-      doc.write(
-        '<!DOCTYPE html><html><head>' +
-        '<script type="module" src="<%= rapidoc_src %>"><\/script>' +
-        '</head><body style="margin:0;">' +
-        '<rapi-doc id="rapidoc-el" render-style="read" style="height:100vh; width:100%;"></rapi-doc>' +
-        '<script>customElements.whenDefined("rapi-doc").then(function(){ document.getElementById("rapidoc-el").loadSpec(window.parent.__rapidocSpec); });<\/script>' +
-        '</body></html>'
-      );
-      doc.close();
-    })();
-  </script>
-<% elsif @ui_engine == 'elements' %>
-  <% elem_css = stylesheet_link_tag('elements-styles.min', plugin: 'redmine_openapi').split('href="').last.split('"').first %>
-  <% elem_js  = javascript_include_tag('elements-web-components.min', plugin: 'redmine_openapi').split('src="').last.split('"').first %>
-  <iframe id="elements-frame" style="width:100%; height:82vh; border:1px solid #e2e8f0; border-radius:8px; background:#fff;"></iframe>
-  <script>
-    (function() {
-      var frame = document.getElementById('elements-frame');
-      var doc = frame.contentDocument || frame.contentWindow.document;
-      window.__elementsSpec = <%= @spec_data.to_json.html_safe %>;
-      doc.open();
-      doc.write(
-        '<!DOCTYPE html><html><head>' +
-        '<link rel="stylesheet" href="<%= elem_css %>">' +
-        '<script src="<%= elem_js %>"><\/script>' +
-        '</head><body style="margin:0;">' +
-        '<elements-api id="elements-el" router="hash" layout="sidebar"></elements-api>' +
-        '<script>document.getElementById("elements-el").apiDescriptionDocument = window.parent.__elementsSpec;<\/script>' +
-        '</body></html>'
-      );
-      doc.close();
-    })();
-  </script>
-<% else %>
-  <% sw_css  = stylesheet_link_tag('swagger-ui', plugin: 'redmine_openapi').split('href="').last.split('"').first %>
-  <% sw_js1  = javascript_include_tag('swagger-ui-bundle', plugin: 'redmine_openapi').split('src="').last.split('"').first %>
-  <% sw_js2  = javascript_include_tag('swagger-ui-standalone-preset', plugin: 'redmine_openapi').split('src="').last.split('"').first %>
-  <iframe id="swagger-frame" style="width:100%; height:82vh; border:1px solid #e2e8f0; border-radius:8px; background:#fff;"></iframe>
-  <script>
-    (function() {
-      var frame = document.getElementById('swagger-frame');
-      var doc = frame.contentDocument || frame.contentWindow.document;
-      doc.write(
-        '<!DOCTYPE html><html><head>' +
-        '<link rel="stylesheet" href="<%= sw_css %>">' +
-        '</head><body style="margin:0;"><div id="swagger-ui"></div>' +
-        '<script src="<%= sw_js1 %>"><\/script>' +
-        '<script src="<%= sw_js2 %>"><\/script>' +
-        '<script>SwaggerUIBundle({ spec: ' + JSON.stringify(<%= @spec_data.merge(openapi: '3.0.3').except(:jsonSchemaDialect).to_json.html_safe %>) + ', dom_id: "#swagger-ui", deepLinking: false, presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset], layout: "BaseLayout" });<\/script>' +
-        '</body></html>'
-      );
-      doc.close();
-    })();
-  </script>
-<% end %>
+<%# The viewer is a separate, parameterless document so the embedded UI always
+    sees an empty window.location.search. Swagger UI reads that query string as
+    its own configuration, and Stoplight Elements requires a normal document URL. %>
+<iframe id="openapi-frame"
+        src="<%= @viewer_url %>"
+        title="<%= l(:label_openapi_documentation) %>"
+        style="width:100%; height:82vh; border:1px solid #e2e8f0; border-radius:8px; background:#fff;"></iframe>
