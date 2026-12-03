@@ -5,7 +5,7 @@ Redmine::Plugin.register :redmine_openapi do
   version '1.0.0'
   url 'https://github.com/Arean82/redmine_openapi'
   author_url 'https://github.com/Arean82'
-  requires_redmine version_or_higher: '5.0.0'
+  requires_redmine version_or_higher: '6.0.0'
 
   settings default: {
     'ui_engine'       => 'swagger',
@@ -19,5 +19,6 @@ Redmine::Plugin.register :redmine_openapi do
   menu :admin_menu, :redmine_openapi,
        { controller: 'openapi', action: 'docs' },
        caption: 'API Docs (OpenAPI)',
+       icon: 'help',
        html: { class: 'icon icon-help' }
 end

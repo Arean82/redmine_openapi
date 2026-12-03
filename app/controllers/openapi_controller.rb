@@ -1,4 +1,5 @@
 class OpenapiController < ApplicationController
+  accept_api_auth :spec, :spec_yaml
   before_action :check_openapi_access
 
   def docs

@@ -1,6 +1,6 @@
 # Redmine OpenAPI & GraphQL
 
-[![Redmine](https://img.shields.io/badge/Redmine-5.0%2B-b32024?logo=redmine&logoColor=white)](https://www.redmine.org/)
+[![Redmine](https://img.shields.io/badge/Redmine-6.0%2B-b32024?logo=redmine&logoColor=white)](https://www.redmine.org/)
 [![Ruby](https://img.shields.io/badge/Ruby-3.3%2B-cc342d?logo=ruby&logoColor=white)](https://www.ruby-lang.org/)
 [![OpenAPI](https://img.shields.io/badge/OpenAPI-3.0%20%7C%203.1%20%7C%203.2-6ba539?logo=openapiinitiative&logoColor=white)](https://spec.openapis.org/)
 [![GraphQL](https://img.shields.io/badge/GraphQL-Enabled-e10098?logo=graphql&logoColor=white)](https://graphql.org/)
@@ -27,7 +27,7 @@ Dynamic **OpenAPI 3.0 / 3.1 / 3.2** specification generator, multi-engine API do
 - **Zero Core Edits**: Pure Redmine plugin — safe for upgrades.
 
 ## Requirements
-- Redmine `5.0+` (tested on Redmine `7.0+` / Rails `8.1`)
+- Redmine `6.0+` (tested on Redmine `7.0+` / Rails `8.1`)
 - Ruby `3.3+`
 - `graphql` gem (`~> 2.3`, included in `Gemfile`)
 
