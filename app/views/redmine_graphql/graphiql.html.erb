@@ -1,0 +1,53 @@
+<div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
+  <h2 style="margin:0;">GraphQL Explorer</h2>
+  <div>
+    <%= link_to 'Back to OpenAPI Docs', openapi_docs_path, class: 'button' %>
+  </div>
+</div>
+
+<div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+  <div>
+    <label style="font-weight:600; display:block; margin-bottom:6px;">GraphQL Query</label>
+    <textarea id="gql-query" rows="14" style="width:100%; font-family:monospace; font-size:13px; padding:10px; border:1px solid #cbd5e1; border-radius:6px;">{
+  currentUser {
+    id
+    login
+    firstname
+    lastname
+  }
+  projects(limit: 5) {
+    id
+    name
+    identifier
+  }
+  issues(limit: 5) {
+    id
+    subject
+    doneRatio
+  }
+}</textarea>
+    <div style="margin-top:8px;">
+      <button type="button" class="small" onclick="runGraphqlQuery()">Run Query</button>
+    </div>
+  </div>
+  <div>
+    <label style="font-weight:600; display:block; margin-bottom:6px;">Response (JSON)</label>
+    <pre id="gql-result" style="background:#0f172a; color:#e2e8f0; padding:12px; border-radius:6px; min-height:260px; max-height:420px; overflow:auto; font-size:12.5px; margin:0;">Click "Run Query" to execute against /graphql</pre>
+  </div>
+</div>
+
+<script>
+  function runGraphqlQuery() {
+    var query = document.getElementById('gql-query').value;
+    var out = document.getElementById('gql-result');
+    out.textContent = 'Running...';
+    fetch('<%= url_for(controller: "redmine_graphql", action: "execute") %>', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ query: query })
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) { out.textContent = JSON.stringify(data, null, 2); })
+    .catch(function(err) { out.textContent = 'Error: ' + err; });
+  }
+</script>

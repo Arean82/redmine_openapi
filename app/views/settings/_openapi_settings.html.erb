@@ -1,0 +1,42 @@
+<div class="box tabular settings">
+  <p>
+    <label for="settings_ui_engine">Documentation UI</label>
+    <%= select_tag 'settings[ui_engine]',
+          options_for_select([
+            ['Swagger UI (Interactive)', 'swagger'],
+            ['Redoc (3-Column Reference)', 'redoc'],
+            ['Dokie (Modern Interactive)', 'dokie']
+          ], @settings['ui_engine'].presence || 'swagger'),
+          id: 'settings_ui_engine' %>
+  </p>
+  <p>
+    <label for="settings_base_path">Base Path</label>
+    <%= text_field_tag 'settings[base_path]', @settings['base_path'].presence || 'openapi', id: 'settings_base_path', size: 25 %>
+    <em class="info">Docs at /&lt;path&gt;, JSON at /&lt;path&gt;.json, YAML at /&lt;path&gt;.yaml (restart required on path change).</em>
+  </p>
+  <p>
+    <label for="settings_spec_version">Default OpenAPI Spec Version</label>
+    <%= select_tag 'settings[spec_version]',
+          options_for_select([
+            ['OpenAPI 3.0.3', '3.0.3'],
+            ['OpenAPI 3.1.0', '3.1.0'],
+            ['OpenAPI 3.2.0', '3.2.0']
+          ], @settings['spec_version'].presence || '3.1.0'),
+          id: 'settings_spec_version' %>
+  </p>
+  <p>
+    <label for="settings_include_plugins">Include Installed Plugin Routes</label>
+    <%= hidden_field_tag 'settings[include_plugins]', '0' %>
+    <%= check_box_tag 'settings[include_plugins]', '1', @settings['include_plugins'].to_s == '1', id: 'settings_include_plugins' %>
+  </p>
+  <p>
+    <label for="settings_enable_graphql">Enable GraphQL &amp; GraphiQL Explorer</label>
+    <%= hidden_field_tag 'settings[enable_graphql]', '0' %>
+    <%= check_box_tag 'settings[enable_graphql]', '1', @settings['enable_graphql'].to_s == '1', id: 'settings_enable_graphql' %>
+  </p>
+  <p>
+    <label for="settings_require_login">Require Login to View API Docs</label>
+    <%= hidden_field_tag 'settings[require_login]', '0' %>
+    <%= check_box_tag 'settings[require_login]', '1', @settings['require_login'].to_s == '1', id: 'settings_require_login' %>
+  </p>
+</div>

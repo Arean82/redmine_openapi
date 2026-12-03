@@ -1,0 +1,50 @@
+<div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:14px; padding:10px 14px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px;">
+  <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+    <strong style="font-size:15px;">OpenAPI Documentation</strong>
+    <label style="font-size:12.5px;">Spec:
+      <select onchange="window.location.search='?spec=' + this.value + '&ui=<%= @ui_engine %>'">
+        <% %w[3.0.3 3.1.0 3.2.0].each do |v| %>
+          <option value="<%= v %>" <%= 'selected' if @spec_version == v %>>OpenAPI <%= v %></option>
+        <% end %>
+      </select>
+    </label>
+    <label style="font-size:12.5px;">UI:
+      <select onchange="window.location.search='?spec=<%= @spec_version %>&ui=' + this.value">
+        <option value="swagger" <%= 'selected' if @ui_engine == 'swagger' %>>Swagger UI</option>
+        <option value="redoc"   <%= 'selected' if @ui_engine == 'redoc'   %>>Redoc</option>
+        <option value="dokie"   <%= 'selected' if @ui_engine == 'dokie'   %>>Dokie</option>
+      </select>
+    </label>
+  </div>
+  <div style="display:flex; align-items:center; gap:8px;">
+    <%= link_to 'Download JSON', @spec_url, download: 'openapi.json', class: 'button' %>
+    <%= link_to 'Download YAML', @yaml_url, download: 'openapi.yaml', class: 'button' %>
+    <% if @graphql_on %>
+      <%= link_to 'GraphQL Explorer', redmine_graphql_docs_path, class: 'button' %>
+    <% end %>
+  </div>
+</div>
+
+<% if @ui_engine == 'redoc' %>
+  <redoc spec-url="<%= @spec_url %>"></redoc>
+  <script src="https://cdn.redoc.ly/redoc/latest/bundles/redoc.standalone.js"></script>
+<% elsif @ui_engine == 'dokie' %>
+  <dokie-ui spec-url="<%= @spec_url %>"></dokie-ui>
+  <script type="module" src="https://unpkg.com/@dokie/ui/dist/dokie-ui.js"></script>
+<% else %>
+  <%= stylesheet_link_tag 'swagger-ui', plugin: 'redmine_openapi' %>
+  <%= javascript_include_tag 'swagger-ui-bundle', plugin: 'redmine_openapi' %>
+  <%= javascript_include_tag 'swagger-ui-standalone-preset', plugin: 'redmine_openapi' %>
+  <div id="swagger-ui"></div>
+  <script>
+    window.addEventListener('DOMContentLoaded', function() {
+      SwaggerUIBundle({
+        url: '<%= @spec_url %>',
+        dom_id: '#swagger-ui',
+        deepLinking: true,
+        presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
+        layout: 'BaseLayout'
+      });
+    });
+  </script>
+<% end %>
