@@ -1,7 +1,7 @@
 Redmine::Plugin.register :redmine_openapi do
   name 'Redmine OpenAPI & GraphQL'
   author 'Arean Narrayan'
-  description 'Dynamic OpenAPI 3.0 / 3.1 / 3.2 spec generator (Swagger UI / Redoc / Dokie) and GraphQL explorer for Redmine core and plugins.'
+  description 'Dynamic OpenAPI 3.0 / 3.1 / 3.2 spec generator (Swagger UI / RapiDoc / Stoplight Elements) and GraphQL explorer for Redmine core and plugins.'
   version '1.0.0'
   url 'https://github.com/Arean82/redmine_openapi'
   author_url 'https://github.com/Arean82'

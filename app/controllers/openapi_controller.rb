@@ -9,6 +9,7 @@ class OpenapiController < ApplicationController
     @base_path    = (@cfg['base_path'].presence || 'openapi').gsub(/[^a-zA-Z0-9_-]/, '')
     @spec_url     = "/#{@base_path}.json?spec=#{@spec_version}"
     @yaml_url     = "/#{@base_path}.yaml?spec=#{@spec_version}"
+    @spec_data    = build_openapi_spec(@spec_version)
     @graphql_on   = @cfg['enable_graphql'].to_s == '1'
     render layout: 'base'
   end
@@ -37,6 +38,14 @@ class OpenapiController < ApplicationController
   def build_openapi_spec(version)
     cfg             = Setting.plugin_redmine_openapi || {}
     include_plugins = cfg['include_plugins'].to_s == '1'
+    cache_key       = "redmine_openapi_spec_#{version}_#{include_plugins}_#{request.base_url}"
+
+    Rails.cache.fetch(cache_key) do
+      compute_openapi_spec(version, include_plugins)
+    end
+  end
+
+  def compute_openapi_spec(version, include_plugins)
     paths           = {}
 
     Rails.application.routes.routes.each do |route|

@@ -6,7 +6,7 @@
 [![GraphQL](https://img.shields.io/badge/GraphQL-Enabled-e10098?logo=graphql&logoColor=white)](https://graphql.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Dynamic **OpenAPI 3.0 / 3.1 / 3.2** specification generator, multi-engine API documentation viewer (**Swagger UI**, **Redoc**, **Dokie**), and **GraphQL** explorer for Redmine core and all installed plugins.
+Dynamic **OpenAPI 3.0 / 3.1 / 3.2** specification generator, multi-engine API documentation viewer (**Swagger UI**, **RapiDoc**, **Stoplight Elements**), and **GraphQL** explorer for Redmine core and all installed plugins.
 
 ## Contents
 - [Features](#features)
@@ -20,7 +20,7 @@ Dynamic **OpenAPI 3.0 / 3.1 / 3.2** specification generator, multi-engine API do
 ## Features
 - **Dynamic Route Discovery**: Scans `Rails.application.routes.routes` at runtime — Redmine core and any newly installed plugins are automatically documented after restart.
 - **OpenAPI 3.0.3 / 3.1.0 / 3.2.0**: Selectable default in Plugin Settings plus a live switcher directly on the docs page.
-- **3 Free UI Engines**: Switch between **Swagger UI** (100% self-hosted), **Redoc**, and **Dokie**.
+- **3 Self-Hosted UI Engines**: Switch between **Swagger UI**, **RapiDoc**, and **Stoplight Elements** (100% offline, zero CDN).
 - **Configurable Base Path**: Default `/openapi`, `/openapi.json`, `/openapi.yaml` — customizable in Plugin Settings.
 - **X-Redmine-API-Key**: Pre-configured in `components.securitySchemes` for interactive testing.
 - **GraphQL & Explorer**: Built-in `/graphql` endpoint and `/graphql_docs` browser (`currentUser`, `projects`, `issues`) respecting Redmine visibility permissions.
@@ -46,7 +46,7 @@ Dynamic **OpenAPI 3.0 / 3.1 / 3.2** specification generator, multi-engine API do
 
 | Setting | Description | Default |
 | :--- | :--- | :--- |
-| **Documentation UI** | `Swagger UI`, `Redoc`, or `Dokie` | `Swagger UI` |
+| **Documentation UI** | `Swagger UI`, `RapiDoc`, or `Stoplight Elements` | `Swagger UI` |
 | **Base Path** | URL prefix for docs, `.json`, and `.yaml` | `openapi` |
 | **Default OpenAPI Spec Version** | `3.0.3`, `3.1.0`, or `3.2.0` | `3.1.0` |
 | **Include Installed Plugin Routes** | Include routes from other installed plugins | Enabled |
