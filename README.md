@@ -75,6 +75,7 @@ The GraphQL gem is optional at runtime: if it is missing, `/graphql` answers
 1. Copy the plugin into your Redmine `plugins/` directory:
 
    ```bash
+   cd /path/to/redmine   # your Redmine home directory (or cd $REDMINE_HOME)
    git clone https://github.com/Arean82/redmine_openapi.git plugins/redmine_openapi
    ```
 
