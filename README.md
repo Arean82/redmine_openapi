@@ -28,6 +28,7 @@ inside a single Redmine plugin with no core patches.
 - [Troubleshooting](#troubleshooting)
 - [Development](#development)
 - [Compatibility](#compatibility)
+- [Release notes](#release-notes)
 - [License](#license)
 
 ## Overview
@@ -110,6 +111,7 @@ the permission on their user's role as well.
 | **Default OpenAPI Spec Version** | `3.0.3`, `3.1.0` or `3.2.0` | `3.1.0` | – |
 | **Include Installed Plugin Routes** | Document controllers that belong to plugins | Enabled | – |
 | **Enable GraphQL & Query Explorer** | Expose `/graphql` and `/graphql_docs` | Enabled | Yes |
+| **Enable GraphQL Mutations** | Add the approve/reject/revert mutation root | Disabled | Yes |
 | **Require Login to View API Docs** | Reject anonymous visitors before the permission check | Enabled | – |
 
 Base path and GraphQL routes are read while the route table is built, so those
@@ -220,29 +222,101 @@ origin it needs.
 
 ## GraphQL API
 
-Read-only, permission-gated, and limited in depth and complexity.
+Read-only by default, permission-gated, and bounded in depth and complexity.
 
-| Query field | Arguments | Returns |
+### Root fields (query)
+
+| Field | Arguments | Returns |
 | :--- | :--- | :--- |
 | `currentUser` | – | `User` or `null` when signed out |
-| `projects` | `limit` (1–100, default 25) | `[Project!]!` |
-| `issues` | `project_id`, `limit` (1–100, default 25) | `[Issue!]!` |
+| `projects` | `first`, `after`, `last`, `before`, `status` | `ProjectConnection` (cursor paginated) |
+| `issues` | `first`, `after`, `projectId`, `statusId`, `assignedToId`, `trackerId` | `IssueConnection` |
+| `issue` | `id` | `Issue` or `null` when not visible |
+| `project` | `id` or `identifier` | `Project` or `null` when not visible |
+| `proposals` | `first`, `after`, `status`, `projectId` | `ProposalConnection` (only when `redmine_sensei` is installed) |
+
+Pagination is cursor based: pass `first: N` and follow `pageInfo.endCursor` with
+`after:`. Page size is capped at 100 per request. Large offsets are never
+materialised.
+
+### Mutations (opt-in)
+
+Disabled by default so the endpoint cannot write. Enable with
+**Enable GraphQL Mutations** in the plugin settings (restart required). When the
+`redmine_sensei` plugin is present, three mutations are exposed:
+
+| Mutation | Arguments | Effect |
+| :--- | :--- | :--- |
+| `approveProposal` | `id`, `note` | Applies the proposal through `RedmineSensei::Applier` |
+| `rejectProposal` | `id`, `note`, `reason` | Rejects a pending proposal; `reason` must be one of `SenseiProposal::REJECTION_REASONS` |
+| `revertProposal` | `id`, `note` | Reverts an applied proposal |
+
+Each returns `proposal` and a list of `errors` (`message`, `code`). Every
+mutation requires the `review_sensei_proposals` permission on the proposal's
+project, and every write goes through the same applier the web UI uses, so
+workflow and safe-attribute rules are identical.
+
+```graphql
+mutation {
+  approveProposal(id: "42", note: "looks right") {
+    proposal { id status }
+    errors { message code }
+  }
+}
+```
+
+Without the mutation root, a mutation document is rejected by the schema.
+
+### Types
 
 | Type | Fields |
 | :--- | :--- |
-| `User` | `id`, `login`, `firstname`, `lastname`, `mail`, `admin` |
-| `Project` | `id`, `name`, `identifier`, `description`, `status` |
-| `Issue` | `id`, `subject`, `description`, `projectId`, `statusId`, `priorityId`, `doneRatio` |
+| `User` | `id`, `login`, `firstname`, `lastname`, `mail*`, `admin*`, `status`, `createdOn`, `lastLoginOn` |
+| `Project` | `id`, `name`, `identifier`, `description`, `status`, `isPublic`, `createdOn`, `updatedOn`, `parent`, `issues` |
+| `Issue` | `id`, `subject`, `description`, `projectId`, `statusId`, `priorityId`, `doneRatio`, `trackerId`, `authorId`, `assignedToId`, `startDate`, `dueDate`, `estimatedHours`, `createdOn`, `updatedOn`, `project`, `tracker`, `status`, `author`, `assignedTo` |
+| `Tracker`, `IssueStatus` | `id`, `name`, (`isClosed`) |
+| `Proposal` | `id`, `status`, `outputKind`, `targetType`, `issueId`, `projectId`, `rejectionReason`, `createdOn`, `project`, `issue` |
 
-`projects` and `issues` use Redmine's `visible` scopes, so results follow the
-current user's permissions. Limits: `max_depth 10`, `max_complexity 300`.
-There are no mutations.
+\* `mail` and `admin` resolve to `null` unless the viewer is an administrator or
+the user themselves.
+
+Associations (`issue.project`, `issue.author`, `issue.tracker`, …) are resolved
+through a dataloader, so listing N issues does not run N extra queries.
+
+### Extension API
+
+Other plugins add fields and types without editing this plugin:
+
+```ruby
+# plugins/my_plugin/init.rb
+RedmineOpenapi::Graphql::Registry.register_query_field(:openRisks) do |query_type|
+  query_type.field :openRisks, Integer, null: false
+  query_type.define_method(:openRisks) { Risk.where(:closed => false).count }
+end
+
+RedmineOpenapi::Graphql::Registry.register_mutation_field(:closeRisk) do |mutation_type|
+  mutation_type.field :closeRisk, Boolean, null: false
+  mutation_type.define_method(:closeRisk) { true }
+end
+
+RedmineOpenapi::Graphql::Registry.register_type(RiskType)
+```
+
+Registrations are blocks, so they may be made before the schema is defined and
+are applied when it is. A registration made after the schema exists is applied
+immediately. A failing extension is logged and skipped; it never breaks boot or
+the rest of the schema.
+
+Limits: `max_depth 12`, `max_complexity 500`. Permitted failures surface as
+GraphQL errors with a `code` extension (`FORBIDDEN`, `NOT_FOUND`,
+`UNAUTHENTICATED`, `INVALID_INPUT`, `APPLY_FAILED`, …); any other exception is
+logged and returned as a generic `INTERNAL` error.
 
 ```graphql
 {
   currentUser { id login firstname lastname }
-  projects(limit: 5) { id name identifier }
-  issues(limit: 5) { id subject doneRatio }
+  projects(first: 5) { edges { node { id name identifier } } }
+  issues(first: 5) { edges { node { id subject doneRatio project { identifier } } } }
 }
 ```
 
@@ -252,13 +326,40 @@ without one.
 
 ## Security
 
-- Every action goes through the `view_api_documentation` permission and the
-  optional login requirement.
-- CSRF protection is skipped for GraphQL only when the request carries an API
-  key or an `Authorization` header, i.e. when it cannot be a cross-site form
-  submission. Cookie-authenticated requests keep CSRF protection.
-- The plugin stores no credentials and makes no outbound network calls.
-- Generated documents describe routes; they never include model data.
+The document declares two schemes:
+
+- `RedmineApiKey` — API key in the `X-Redmine-API-Key` header.
+- `Oauth2` — authorization code flow using Redmine's `/oauth/authorize` and
+  `/oauth/token` endpoints.
+
+`security` is attached per operation, and only to actions that accept API
+authentication (`accept_api_auth`). The requirement is
+`[{RedmineApiKey: []}, {Oauth2: []}, {}]`: API key, OAuth2, or no authentication.
+HTML views are listed without any security claim, because they authenticate with
+the session cookie.
+
+### Request bodies and responses
+
+Write operations that accept API authentication receive an optional
+`application/json` request body schema. Their `200` response advertises
+`application/json` with an open object schema. Operations that do not accept API
+authentication keep description-only responses.
+
+### Document versions
+
+The version is selectable per request. Swagger UI 3.x understands OpenAPI 3.0
+only, so the viewer passes it a 3.0.3 copy of a 3.1/3.2 document (the
+`jsonSchemaDialect` keyword is removed). RapiDoc and Elements receive the
+document as generated.
+
+### Caching and conditional requests
+
+The document is cached for 10 minutes under a key that includes the plugin
+versions, the plugin settings, the application title, the route count and the
+request host. Installing a plugin or changing settings therefore produces a new
+cache entry instead of serving a stale document. The `.json` and `.yaml`
+endpoints also send a weak `ETag`, so clients can use `If-None-Match` and get
+`304 Not Modified`.
 
 ## Performance and caching
 
@@ -281,6 +382,7 @@ without one.
 | A plugin's routes are missing | Plugin routes excluded, or cache not yet expired | Enable the plugin toggle, restart, or wait for the TTL |
 | Swagger UI shows 3.0.3 while 3.1 is selected | Swagger UI 3.x supports 3.0 only | Use RapiDoc or Elements for 3.1/3.2 |
 | `503` from `/graphql` | `graphql` gem not installed | Run `bundle install` |
+| `Field 'approveProposal' doesn't exist` | Mutations disabled | Enable **GraphQL Mutations** and restart |
 
 ## Development
 
@@ -315,6 +417,53 @@ and a Spectral lint of a generated document (`.spectral.yaml`).
 | :--- | :--- |
 | 7.0.x | Verified (7.0.3, Rails 8.1) |
 | 6.0.x | Targeted by `requires_redmine`; not exercised during development |
+
+## Release notes
+
+The full history is in [CHANGELOG.md](CHANGELOG.md). Current plugin version:
+**1.0.1**.
+
+### 1.0.1 — 2026-12-08
+
+Fixed
+
+- The documentation viewer rendered "No API definition provided." when the page
+  carried `?spec=`, because Swagger UI reads that parameter as its own
+  configuration. The viewer is now a separate document at a parameterless URL.
+- Viewer URLs could not route: a dotted version never matches a Rails dynamic
+  segment. Versions use dot-free tokens (`303`, `310`, `320`).
+- Duplicate `operationId` values and invalid path templates (optional groups,
+  globs) in the generated specification.
+- The specification cache never expired, so newly installed plugins and changed
+  settings never appeared.
+- Specification and download URLs ignored `relative_url_root`.
+- YAML was served as `application/yaml`.
+- GraphQL `currentUser` recursed infinitely; GraphQL complexity exploded on
+  cyclic associations.
+
+Added
+
+- Global `view_api_documentation` permission.
+- Opt-in GraphQL mutations (`approveProposal`, `rejectProposal`,
+  `revertProposal`) with the `review_sensei_proposals` gate.
+- GraphQL extension API for other plugins
+  (`RedmineOpenapi::Graphql::Registry`).
+- GraphQL `issue`, `project` and `proposals` root fields, cursor pagination,
+  dataloader batching, richer types and field-level authorization.
+- OAuth2 security scheme and JSON request bodies in the generated specification.
+- `ETag` / `304` on the specification endpoints.
+- Locales, 92 tests, and CI with Spectral OpenAPI linting.
+
+Removed
+
+- Regular expressions from parsing and sanitisation.
+- The `document.write` / Blob-URL viewer plumbing.
+
+### 1.0.0 — 2026-12-03
+
+First release: dynamic OpenAPI 3.0.3 / 3.1.0 / 3.2.0 generation, three
+self-hosted viewers, a read-only GraphQL endpoint and query page, and plugin
+settings.
 
 ## License
 

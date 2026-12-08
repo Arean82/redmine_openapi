@@ -21,12 +21,17 @@ class RedmineGraphqlController < ApplicationController
       operation_name: params[:operationName]
     )
     render json: result
+  rescue JSON::ParserError
+    render json: {errors: [{message: 'The variables parameter is not valid JSON', extensions: {code: 'BAD_VARIABLES'}}]},
+           status: :bad_request
   rescue StandardError => e
     Rails.logger.error("redmine_openapi GraphQL error: #{e.class}: #{e.message}")
-    render json: {errors: [{message: 'Internal server error'}]}, status: :internal_server_error
+    render json: {errors: [{message: 'Internal server error', extensions: {code: 'INTERNAL'}}]},
+           status: :internal_server_error
   end
 
   def graphiql
+    @mutations_enabled = mutations_available?
     render layout: 'base'
   end
 
@@ -40,6 +45,15 @@ class RedmineGraphqlController < ApplicationController
       rescue StandardError
         Setting.plugin_redmine_openapi || {}
       end
+  end
+
+  def mutations_available?
+    return false unless RedmineOpenapiSchema.available?
+    return false unless RedmineOpenapiSchema.respond_to?(:mutation)
+
+    !RedmineOpenapiSchema.mutation.nil?
+  rescue StandardError
+    false
   end
 
   def check_graphql_access

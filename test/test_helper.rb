@@ -8,7 +8,13 @@ module RedmineOpenapi
 
     # Grants the documentation permission to a role for the duration of the test.
     def grant_api_documentation_permission(role = Role.find_by(name: 'Manager'))
-      role.permissions = role.permissions | [API_DOCS_PERMISSION]
+      grant_permission(API_DOCS_PERMISSION, role)
+    end
+
+    # Grants any permission to a role. Tests are transactional, so the change is
+    # rolled back afterwards.
+    def grant_permission(permission, role = Role.find_by(name: 'Manager'))
+      role.permissions = role.permissions | [permission]
       role.save!
       role
     end

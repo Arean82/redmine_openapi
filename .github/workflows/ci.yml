@@ -30,6 +30,7 @@ jobs:
         run: |
           ruby test/unit/redmine_openapi/route_path_test.rb
           ruby test/unit/redmine_openapi/spec_version_test.rb
+          ruby test/unit/redmine_openapi/graphql_registry_test.rb
           ruby test/unit/redmine_openapi/spec_builder_test.rb
 
   openapi:

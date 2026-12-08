@@ -38,6 +38,12 @@
       <em class="info"><%= l(:label_openapi_enable_graphql_hint) %></em>
     </p>
     <p>
+      <label for="settings_graphql_enable_mutations"><%= l(:label_openapi_graphql_mutations) %></label>
+      <%= hidden_field_tag 'settings[graphql_enable_mutations]', '0' %>
+      <%= check_box_tag 'settings[graphql_enable_mutations]', '1', @settings['graphql_enable_mutations'].to_s == '1', id: 'settings_graphql_enable_mutations' %>
+      <em class="info"><%= l(:label_openapi_graphql_mutations_hint) %></em>
+    </p>
+    <p>
       <label for="settings_require_login"><%= l(:label_openapi_require_login) %></label>
       <%= hidden_field_tag 'settings[require_login]', '0' %>
       <%= check_box_tag 'settings[require_login]', '1', @settings['require_login'].to_s == '1', id: 'settings_require_login' %>

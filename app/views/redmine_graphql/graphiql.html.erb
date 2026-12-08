@@ -5,6 +5,10 @@
   </div>
 </div>
 
+<% unless @mutations_enabled %>
+  <p class="nodata" style="margin:0 0 12px 0;"><%= l(:label_graphql_read_only) %></p>
+<% end %>
+
 <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
   <div>
     <label style="font-weight:600; display:block; margin-bottom:6px;"><%= l(:label_graphql_query) %></label>
@@ -15,32 +19,67 @@
     firstname
     lastname
   }
-  projects(limit: 5) {
-    id
-    name
-    identifier
+  projects(first: 5) {
+    edges {
+      node {
+        id
+        name
+        identifier
+      }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
   }
-  issues(limit: 5) {
-    id
-    subject
-    doneRatio
+  issues(first: 5) {
+    edges {
+      node {
+        id
+        subject
+        doneRatio
+        project { identifier }
+        author { login }
+      }
+    }
   }
 }</textarea>
+    <label style="font-weight:600; display:block; margin:12px 0 6px 0;"><%= l(:label_graphql_variables) %></label>
+    <textarea id="gql-variables" rows="3" style="width:100%; font-family:monospace; font-size:13px; padding:10px; border:1px solid #cbd5e1; border-radius:6px;">{}</textarea>
+    <% if @mutations_enabled %>
+      <label style="font-weight:600; display:block; margin:12px 0 6px 0;"><%= l(:label_graphql_example_mutation) %></label>
+      <pre style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:10px; font-size:12px; margin:0;">mutation {
+  approveProposal(id: "1", note: "ok") {
+    proposal { id status }
+    errors { message code }
+  }
+}</pre>
+    <% end %>
     <div style="margin-top:8px;">
       <button type="button" class="small" onclick="runGraphqlQuery()"><%= l(:label_graphql_run_query) %></button>
     </div>
   </div>
   <div>
     <label style="font-weight:600; display:block; margin-bottom:6px;"><%= l(:label_graphql_response) %></label>
-    <pre id="gql-result" style="background:#0f172a; color:#e2e8f0; padding:12px; border-radius:6px; min-height:260px; max-height:420px; overflow:auto; font-size:12.5px; margin:0;"><%= l(:label_graphql_response_hint) %></pre>
+    <pre id="gql-result" style="background:#0f172a; color:#e2e8f0; padding:12px; border-radius:6px; min-height:260px; max-height:560px; overflow:auto; font-size:12.5px; margin:0;"><%= l(:label_graphql_response_hint) %></pre>
   </div>
 </div>
 
 <script>
   function runGraphqlQuery() {
     var query = document.getElementById('gql-query').value;
+    var rawVariables = document.getElementById('gql-variables').value;
     var out = document.getElementById('gql-result');
     var meta = document.querySelector('meta[name="csrf-token"]');
+    var variables;
+
+    try {
+      variables = rawVariables.trim() === '' ? {} : JSON.parse(rawVariables);
+    } catch (e) {
+      out.textContent = 'Variables are not valid JSON: ' + e.message;
+      return;
+    }
+
     out.textContent = 'Running...';
     fetch('<%= url_for(controller: "redmine_graphql", action: "execute") %>', {
       method: 'POST',
@@ -49,10 +88,10 @@
         'Accept': 'application/json',
         'X-CSRF-Token': meta ? meta.getAttribute('content') : ''
       },
-      body: JSON.stringify({ query: query })
+      body: JSON.stringify({ query: query, variables: variables })
     })
-    .then(function(r) { return r.json(); })
-    .then(function(data) { out.textContent = JSON.stringify(data, null, 2); })
-    .catch(function(err) { out.textContent = 'Error: ' + err; });
+    .then(function (r) { return r.json(); })
+    .then(function (data) { out.textContent = JSON.stringify(data, null, 2); })
+    .catch(function (err) { out.textContent = 'Error: ' + err; });
   }
 </script>
