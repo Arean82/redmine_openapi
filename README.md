@@ -55,7 +55,7 @@ actually route:
 | Security | `X-Redmine-API-Key` and OAuth2 schemes, advertised only on actions that accept API authentication |
 | Bodies | JSON request bodies for write operations that accept API authentication |
 | Viewers | Swagger UI, RapiDoc, Stoplight Elements — switchable from the page |
-| GraphQL | `currentUser`, `projects`, `issues` with visibility filtering and query limits |
+| GraphQL | Schema generated from the OpenAPI document: GET operations become queries, writes become mutations |
 | Access control | Global `view_api_documentation` permission plus an optional login requirement |
 | Delivery | ETag / `304 Not Modified`, fingerprinted cache with a 10 minute TTL |
 | Operations | Configurable base path, plugin-route toggle, GraphQL on/off, no core edits |
@@ -222,107 +222,123 @@ origin it needs.
 
 ## GraphQL API
 
-Read-only by default, permission-gated, and bounded in depth and complexity.
+The GraphQL schema is **generated from the OpenAPI document**. Nothing in the
+plugin declares an issue, a project or any other model: every field is one
+operation of the document, and every resolver calls the REST route that
+operation describes.
 
-### Root fields (query)
+* Only **API-capable** operations are generated: an action that does not accept
+  API-key or OAuth authentication has no operation in the document, so an HTML
+  action such as `#new` or `#edit` can never become a field.
+* Every **GET** operation becomes a query field.
+* Every **POST / PUT / PATCH / DELETE** operation becomes a mutation field.
+* Path parameters become required `ID` arguments.
+* Query parameters declared by the operation become optional arguments.
+* Write operations take an optional `body: JSON` argument.
+* Every GET field also takes `params: JSON`, an untyped escape hatch for any
+  filter the document does not declare.
 
-| Field | Arguments | Returns |
-| :--- | :--- | :--- |
-| `currentUser` | – | `User` or `null` when signed out |
-| `projects` | `first`, `after`, `last`, `before`, `status` | `ProjectConnection` (cursor paginated) |
-| `issues` | `first`, `after`, `projectId`, `statusId`, `assignedToId`, `trackerId` | `IssueConnection` |
-| `issue` | `id` | `Issue` or `null` when not visible |
-| `project` | `id` or `identifier` | `Project` or `null` when not visible |
-| `proposals` | `first`, `after`, `status`, `projectId` | `ProposalConnection` (only when `redmine_sensei` is installed) |
-
-Pagination is cursor based: pass `first: N` and follow `pageInfo.endCursor` with
-`after:`. Page size is capped at 100 per request. Large offsets are never
-materialised.
-
-### Mutations (opt-in)
-
-Disabled by default so the endpoint cannot write. Enable with
-**Enable GraphQL Mutations** in the plugin settings (restart required). When the
-`redmine_sensei` plugin is present, three mutations are exposed:
-
-| Mutation | Arguments | Effect |
-| :--- | :--- | :--- |
-| `approveProposal` | `id`, `note` | Applies the proposal through `RedmineSensei::Applier` |
-| `rejectProposal` | `id`, `note`, `reason` | Rejects a pending proposal; `reason` must be one of `SenseiProposal::REJECTION_REASONS` |
-| `revertProposal` | `id`, `note` | Reverts an applied proposal |
-
-Each returns `proposal` and a list of `errors` (`message`, `code`). Every
-mutation requires the `review_sensei_proposals` permission on the proposal's
-project, and every write goes through the same applier the web UI uses, so
-workflow and safe-attribute rules are identical.
-
-```graphql
-mutation {
-  approveProposal(id: "42", note: "looks right") {
-    proposal { id status }
-    errors { message code }
-  }
-}
-```
-
-Without the mutation root, a mutation document is rejected by the schema.
-
-### Types
-
-| Type | Fields |
-| :--- | :--- |
-| `User` | `id`, `login`, `firstname`, `lastname`, `mail*`, `admin*`, `status`, `createdOn`, `lastLoginOn` |
-| `Project` | `id`, `name`, `identifier`, `description`, `status`, `isPublic`, `createdOn`, `updatedOn`, `parent`, `issues` |
-| `Issue` | `id`, `subject`, `description`, `projectId`, `statusId`, `priorityId`, `doneRatio`, `trackerId`, `authorId`, `assignedToId`, `startDate`, `dueDate`, `estimatedHours`, `createdOn`, `updatedOn`, `project`, `tracker`, `status`, `author`, `assignedTo` |
-| `Tracker`, `IssueStatus` | `id`, `name`, (`isClosed`) |
-| `Proposal` | `id`, `status`, `outputKind`, `targetType`, `issueId`, `projectId`, `rejectionReason`, `createdOn`, `project`, `issue` |
-
-\* `mail` and `admin` resolve to `null` unless the viewer is an administrator or
-the user themselves.
-
-Associations (`issue.project`, `issue.author`, `issue.tracker`, …) are resolved
-through a dataloader, so listing N issues does not run N extra queries.
-
-### Extension API
-
-Other plugins add fields and types without editing this plugin:
-
-```ruby
-# plugins/my_plugin/init.rb
-RedmineOpenapi::Graphql::Registry.register_query_field(:openRisks) do |query_type|
-  query_type.field :openRisks, Integer, null: false
-  query_type.define_method(:openRisks) { Risk.where(:closed => false).count }
-end
-
-RedmineOpenapi::Graphql::Registry.register_mutation_field(:closeRisk) do |mutation_type|
-  mutation_type.field :closeRisk, Boolean, null: false
-  mutation_type.define_method(:closeRisk) { true }
-end
-
-RedmineOpenapi::Graphql::Registry.register_type(RiskType)
-```
-
-Registrations are blocks, so they may be made before the schema is defined and
-are applied when it is. A registration made after the schema exists is applied
-immediately. A failing extension is logged and skipped; it never breaks boot or
-the rest of the schema.
-
-Limits: `max_depth 12`, `max_complexity 500`. Permitted failures surface as
-GraphQL errors with a `code` extension (`FORBIDDEN`, `NOT_FOUND`,
-`UNAUTHENTICATED`, `INVALID_INPUT`, `APPLY_FAILED`, …); any other exception is
-logged and returned as a generic `INTERNAL` error.
+Field names come from the operation's `operationId`, so a route
+`GET /issues` handled by `issues#index` is `getIssuesIndex`.
 
 ```graphql
 {
-  currentUser { id login firstname lastname }
-  projects(first: 5) { edges { node { id name identifier } } }
-  issues(first: 5) { edges { node { id subject doneRatio project { identifier } } } }
+  getIssuesIndex(params: {status_id: "1", limit: 5})
+  getProjectsIndex
 }
 ```
 
-Authentication is the Redmine session cookie or an API key / OAuth bearer token.
-The bundled query page sends the Rails CSRF token; API clients authenticate
-without one.
+Because `REST` is the source, any plugin that adds routes is exposed the moment
+its routes exist — no registration, no configuration, nothing to install.
+
+### Read-only mode
+
+Mutations are controlled by **Enable GraphQL Mutations**. When it is off, the
+generator produces no mutation root at all, so a `mutation` document is rejected
+by the schema.
+
+Every schema-shaping setting — mutations, depth, complexity, rest cost,
+introspection, type inference — takes effect on the **next request**. The schema
+is rebuilt when the settings, the extension registry or the document change, so
+no restart is needed.
+
+### Typed results
+
+Every field returns a real GraphQL type whenever a shape can be read from the
+API. Shapes come from **response sampling**, never from a model definition:
+
+1. At boot, each collection GET is requested once, anonymously, and only JSON
+   responses are kept.
+2. The type descriptor is read off that response — object keys, scalar types,
+   list element type. A key the response does not show produces no field.
+3. The sampled element type is reused for the operations that act on one member
+   of the collection (`GET /issues/{id}`, `POST /issues`, `PUT/PATCH /issues/{id}`).
+   `DELETE` is excluded, because its response is normally empty.
+4. Anything that cannot be typed safely — a null, a key whose type differs
+   between records — collapses to the `JSON` scalar.
+5. Shapes are cached in `tmp/redmine_openapi_graphql_shapes.json`, keyed by the
+   operation count and the application title. Delete the file to resample.
+
+Sampling covers the whole document, not just top-level lists:
+
+* A member endpoint is sampled with a **real id taken from its collection**.
+* A nested endpoint such as `/projects/{project_id}/budget` borrows its value
+  from a sampled collection whose last segment matches the parameter name.
+* Sampling authenticates with an administrator's API key, so endpoints hidden
+  behind a permission gate are sampled too. Only `2xx` JSON responses are used.
+
+What remains `JSON`: endpoints where no sample could be read at all (no data, a
+non-JSON body, or a parameter with no matching collection), `DELETE` operations,
+and every route when **Infer GraphQL Types from API Responses** is off. That is a
+documented degradation, not a hidden failure.
+
+### Limits and cost
+
+`max_depth 12` and `max_complexity 500`, both configurable in the plugin
+settings (`graphql_max_depth`, `graphql_max_complexity`).
+
+Every generated field performs one REST round trip, so it is charged
+`graphql_rest_cost` complexity (default `10`) instead of `1`. Without that, a
+query of a hundred fields would look as cheap as a hundred scalars while causing
+a hundred internal requests.
+
+### Introspection
+
+Enabled by default so the schema is discoverable. Turn **Enable GraphQL
+Introspection** off to hide the schema from clients; the schema is built at boot,
+so a restart is required.
+
+### Duplicate work inside one request
+
+Two fields that resolve the same GET URL in the same GraphQL request share one
+REST call. The cache is held on the query context, so it cannot outlive the
+request and cannot serve stale data. Mutations are never cached. Permitted failures
+surface as GraphQL errors with a `code` extension (`FORBIDDEN`, `NOT_FOUND`,
+`UNAUTHENTICATED`, `OPERATION_FAILED`); any other exception is logged and
+returned as a generic `INTERNAL` error.
+
+### Authentication
+
+The Redmine session cookie, an API key or an OAuth bearer token. The caller's
+identity is carried into the internal REST request, so the route's own
+authorization decides what is visible. The bundled query page sends the Rails
+CSRF token; API clients authenticate without one.
+
+### Extension API
+
+A plugin that wants a field the document cannot describe — a computed value, a
+model with no REST route — registers it instead of editing this plugin:
+
+```ruby
+RedmineOpenapi::Graphql::Registry.register_query_field(:myField) do |query_type|
+  query_type.field :myField, String, null: false
+  query_type.define_method(:myField) { 'ok' }
+end
+```
+
+`register_mutation_field` and `register_type` work the same way. Registrations
+are blocks, so they may be made before the schema is defined and are applied
+when it is; a failing extension is logged and skipped, never fatal.
 
 ## Security
 
@@ -382,7 +398,8 @@ endpoints also send a weak `ETag`, so clients can use `If-None-Match` and get
 | A plugin's routes are missing | Plugin routes excluded, or cache not yet expired | Enable the plugin toggle, restart, or wait for the TTL |
 | Swagger UI shows 3.0.3 while 3.1 is selected | Swagger UI 3.x supports 3.0 only | Use RapiDoc or Elements for 3.1/3.2 |
 | `503` from `/graphql` | `graphql` gem not installed | Run `bundle install` |
-| `Field 'approveProposal' doesn't exist` | Mutations disabled | Enable **GraphQL Mutations** and restart |
+| `Field 'x' doesn't exist` | Field name differs from the operationId | Introspect `__schema { queryType { fields { name } } }` |
+| `mutation` rejected by the schema | Mutations disabled | Enable **GraphQL Mutations** and restart |
 
 ## Development
 
@@ -422,6 +439,45 @@ and a Spectral lint of a generated document (`.spectral.yaml`).
 
 The full history is in [CHANGELOG.md](CHANGELOG.md). Current plugin version:
 **1.0.1**.
+
+### Unreleased
+
+Added
+
+- Typed results: collection endpoints are sampled once at boot and their shape
+  becomes a real GraphQL object type. Unsampled operations keep the `JSON`
+  scalar. Cached in `tmp/redmine_openapi_graphql_shapes.json`.
+- `graphql_infer_types` (default on) — switches response sampling off.
+- `graphql_rest_cost` (default `10`) — every generated field performs a REST
+  round trip, so it is charged that complexity instead of `1`.
+- `graphql_enable_introspection` (default on) — turn off to hide the schema.
+- Request-scoped GET memoisation — identical GET URLs in one query share one
+  REST call.
+
+Changed
+
+- The GraphQL schema is generated from the OpenAPI document. The hand-written
+  model types, mutations and the plugin-specific adapter were removed: every
+  field is one operation of the document, and every resolver calls the REST
+  route that operation describes.
+- Generated fields accept the query parameters the operation declares, plus a
+  `params: JSON` argument for any filter the document does not declare.
+- `graphql_enable_mutations` now decides whether a mutation root exists at all.
+- Only API-capable operations are generated: HTML actions such as `#new` and
+  `#edit` can no longer become fields.
+
+Fixed
+
+- Schema-shaping settings take effect on the next request instead of needing a
+  restart.
+- Type inference now samples member endpoints (with a real id), nested endpoints
+  (using the id their parameter names) and permission-gated endpoints (as an
+  administrator).
+- A missing Rails runtime is reported as a `NO_RUNTIME` error instead of a
+  fabricated `{"error": ...}` payload.
+- `UserFacingError` is no longer re-wrapped, so its original code survives.
+- API capability is resolved in one place, so the document no longer claims
+  every route accepts API authentication.
 
 ### 1.0.1 — 2026-12-08
 

@@ -55,14 +55,18 @@ class RedmineOpenapiGraphqlRegistryTest < Minitest::Test
     assert_equal [:open_risks], Registry.query_fields.keys
   end
 
-  def test_registering_the_same_name_replaces_the_block
+  # The schema applies a name once, so replacing the block later would never
+  # take effect. The first registration is kept.
+  def test_registering_the_same_name_keeps_the_first_block
     first = proc { |_t| :first }
     second = proc { |_t| :second }
 
     Registry.register_query_field(:field, &first)
+    revision = Registry.revision
     Registry.register_query_field(:field, &second)
 
-    assert_equal second, Registry.query_fields[:field]
+    assert_equal first, Registry.query_fields[:field]
+    assert_equal revision, Registry.revision
   end
 
   def test_requires_a_name
@@ -94,7 +98,7 @@ class RedmineOpenapiGraphqlRegistryTest < Minitest::Test
     refute Registry.instance.empty?
   end
 
-  def test_notify_tolerates_a_failing_owner
+  def test_a_failing_schema_does_not_break_registration
     owner = Module.new do
       def self.apply_extensions!
         raise 'owner exploded'

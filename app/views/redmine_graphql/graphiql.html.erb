@@ -12,49 +12,19 @@
 <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
   <div>
     <label style="font-weight:600; display:block; margin-bottom:6px;"><%= l(:label_graphql_query) %></label>
-    <textarea id="gql-query" rows="14" style="width:100%; font-family:monospace; font-size:13px; padding:10px; border:1px solid #cbd5e1; border-radius:6px;">{
-  currentUser {
-    id
-    login
-    firstname
-    lastname
-  }
-  projects(first: 5) {
-    edges {
-      node {
-        id
+    <textarea id="gql-query" rows="14" style="width:100%; font-family:monospace; font-size:13px; padding:10px; border:1px solid #cbd5e1; border-radius:6px;">
+query {
+  __schema {
+    queryType {
+      fields {
         name
-        identifier
-      }
-    }
-    pageInfo {
-      hasNextPage
-      endCursor
-    }
-  }
-  issues(first: 5) {
-    edges {
-      node {
-        id
-        subject
-        doneRatio
-        project { identifier }
-        author { login }
+        args { name }
       }
     }
   }
 }</textarea>
     <label style="font-weight:600; display:block; margin:12px 0 6px 0;"><%= l(:label_graphql_variables) %></label>
     <textarea id="gql-variables" rows="3" style="width:100%; font-family:monospace; font-size:13px; padding:10px; border:1px solid #cbd5e1; border-radius:6px;">{}</textarea>
-    <% if @mutations_enabled %>
-      <label style="font-weight:600; display:block; margin:12px 0 6px 0;"><%= l(:label_graphql_example_mutation) %></label>
-      <pre style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:10px; font-size:12px; margin:0;">mutation {
-  approveProposal(id: "1", note: "ok") {
-    proposal { id status }
-    errors { message code }
-  }
-}</pre>
-    <% end %>
     <div style="margin-top:8px;">
       <button type="button" class="small" onclick="runGraphqlQuery()"><%= l(:label_graphql_run_query) %></button>
     </div>

@@ -5,7 +5,6 @@ class OpenapiController < ApplicationController
   UI_ENGINES = %w[swagger rapidoc elements].freeze
   DEFAULT_UI_ENGINE = 'swagger'
   API_DOCS_PERMISSION = :view_api_documentation
-  EXCLUDED_PATH_PREFIXES = %w[/rails /assets /cable /api_docs /graphql].freeze
   SPEC_CACHE_VERSION = 'v3'
   SPEC_CACHE_TTL = 10.minutes
 
@@ -188,7 +187,10 @@ class OpenapiController < ApplicationController
   # Include the configured base path so a renamed docs endpoint never
   # documents itself, and the fixed engine endpoints are always excluded.
   def excluded_path_prefixes
-    EXCLUDED_PATH_PREFIXES + ["/#{sanitized_base_path}"]
+    RedmineOpenapi::ExcludedPaths.prefixes(
+      :base_path => sanitized_base_path,
+      :graphql => plugin_settings['enable_graphql'].to_s == '1'
+    )
   end
 
   # Controller paths of every installed plugin, collected once per build.
@@ -212,24 +214,6 @@ class OpenapiController < ApplicationController
   # True when the controller action accepts API key / OAuth authentication.
   def api_capable?(ctrl, act)
     @api_auth_actions ||= {}
-    actions = @api_auth_actions[ctrl]
-    if actions.nil?
-      klass = controller_class_name(ctrl).safe_constantize
-      actions = klass.respond_to?(:accept_api_auth) ? klass.accept_api_auth.map(&:to_s) : []
-      @api_auth_actions[ctrl] = actions
-    end
-    actions.include?(act)
-  rescue StandardError
-    @api_auth_actions[ctrl] = []
-    false
-  end
-
-  def controller_class_name(ctrl)
-    modules = ctrl.split('/').map do |segment|
-      segment.split('_').map do |word|
-        word.empty? ? word : word[0].upcase + word[1..].to_s
-      end.join
-    end
-    "#{modules.join('::')}Controller"
+    RedmineOpenapi::ApiCapability.capable?(ctrl, act, @api_auth_actions)
   end
 end

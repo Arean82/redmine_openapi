@@ -12,8 +12,11 @@ module RedmineOpenapi
     # routes: [{path:, controller:, action:, verb:}]
     # api_capable: callable(controller, action) -> truthy when the action
     #              accepts API key / OAuth authentication
+    # api_only:    when true, actions that do not accept API authentication are
+    #              left out entirely. The GraphQL facade uses this so it never
+    #              exposes an HTML action as a field.
     # Returns [paths, tag_descriptions].
-    def build(routes, api_capable:)
+    def build(routes, api_capable:, api_only: false)
       paths = {}
       operation_ids = {}
       tags = {}
@@ -26,6 +29,7 @@ module RedmineOpenapi
 
         tag = ctrl.tr('/', '_')
         capable = api_capable ? api_capable.call(ctrl, act) : false
+        next if api_only && !capable
 
         RedmineOpenapi::RoutePath.templates(route[:path].to_s).each do |oa_path|
           oa_path = '/' if oa_path.empty?

@@ -44,6 +44,31 @@
       <em class="info"><%= l(:label_openapi_graphql_mutations_hint) %></em>
     </p>
     <p>
+      <label for="settings_graphql_max_depth"><%= l(:label_openapi_graphql_max_depth) %></label>
+      <%= text_field_tag 'settings[graphql_max_depth]', @settings['graphql_max_depth'].presence || '12', id: 'settings_graphql_max_depth', size: 6 %>
+    </p>
+    <p>
+      <label for="settings_graphql_max_complexity"><%= l(:label_openapi_graphql_max_complexity) %></label>
+      <%= text_field_tag 'settings[graphql_max_complexity]', @settings['graphql_max_complexity'].presence || '500', id: 'settings_graphql_max_complexity', size: 8 %>
+    </p>
+    <p>
+      <label for="settings_graphql_rest_cost"><%= l(:label_openapi_graphql_rest_cost) %></label>
+      <%= text_field_tag 'settings[graphql_rest_cost]', @settings['graphql_rest_cost'].presence || '10', id: 'settings_graphql_rest_cost', size: 6 %>
+      <em class="info"><%= l(:label_openapi_graphql_rest_cost_hint) %></em>
+    </p>
+    <p>
+      <label for="settings_graphql_enable_introspection"><%= l(:label_openapi_graphql_introspection) %></label>
+      <%= hidden_field_tag 'settings[graphql_enable_introspection]', '0' %>
+      <%= check_box_tag 'settings[graphql_enable_introspection]', '1', @settings['graphql_enable_introspection'].to_s != '0', id: 'settings_graphql_enable_introspection' %>
+      <em class="info"><%= l(:label_openapi_graphql_introspection_hint) %></em>
+    </p>
+    <p>
+      <label for="settings_graphql_infer_types"><%= l(:label_openapi_graphql_infer_types) %></label>
+      <%= hidden_field_tag 'settings[graphql_infer_types]', '0' %>
+      <%= check_box_tag 'settings[graphql_infer_types]', '1', @settings['graphql_infer_types'].to_s != '0', id: 'settings_graphql_infer_types' %>
+      <em class="info"><%= l(:label_openapi_graphql_infer_types_hint) %></em>
+    </p>
+    <p>
       <label for="settings_require_login"><%= l(:label_openapi_require_login) %></label>
       <%= hidden_field_tag 'settings[require_login]', '0' %>
       <%= check_box_tag 'settings[require_login]', '1', @settings['require_login'].to_s == '1', id: 'settings_require_login' %>

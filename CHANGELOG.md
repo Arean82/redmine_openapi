@@ -7,6 +7,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 The version documented here is the plugin version declared in `init.rb`, not the
 OpenAPI version of the generated document.
 
+## [Unreleased]
+
+### Changed
+
+- **GraphQL schema generated from the OpenAPI document.** Only API-capable
+  operations are generated, so HTML actions such as `#new` and `#edit` are never
+  exposed as fields. Every GET operation becomes a query field and every write
+  operation a mutation field; path parameters become required `ID` arguments and
+  declared query parameters become optional arguments. The hand-written model types, mutations and the
+  plugin-specific adapter are gone, so the plugin names no other plugin and no
+  Redmine model.
+- **`graphql_enable_mutations` is honoured.** When off, no mutation root is
+  generated and a `mutation` document is rejected by the schema.
+- **Generated fields can be filtered.** `SpecBuilder` declares the operation's
+  query parameters, the generator turns them into arguments, and every GET field
+  also accepts `params: JSON` for filters the document does not declare.
+  `OperationExecutor` appends them to the REST request as a query string.
+
+### Added
+
+- **Typed results inferred from real responses.** Collection endpoints are
+  sampled once at boot and the response shape becomes a real GraphQL object
+  type, so fields are no longer all `JSON`. Sampling reads keys and value types
+  off the actual payload; nothing is declared per model. Unsampled operations,
+  and every operation when `graphql_infer_types` is off, keep the `JSON` scalar.
+  Shapes are cached in `tmp/redmine_openapi_graphql_shapes.json`.
+- **`graphql_infer_types`** (default on). Turns response sampling off.
+- **`graphql_rest_cost`** (default `10`). Each generated field performs one REST
+  round trip, so it is charged this complexity instead of `1`; the value is
+  configurable because the real cost depends on the endpoint.
+- **`graphql_enable_introspection`** (default on). Turning it off hides the
+  schema from clients.
+- **Request-scoped GET memoisation.** Two fields resolving the same GET URL in
+  one GraphQL request share a single REST call. The cache lives on the query
+  context, never on the class, so it cannot serve stale data.
+
+### Fixed
+
+- **Schema settings no longer need a restart.** The schema is rebuilt whenever a
+  schema-shaping setting, the extension registry or the document changes, so
+  mutations, depth, complexity, cost, introspection and type inference take
+  effect on the next request.
+- **Type inference covers more of the document.** Member endpoints are sampled
+  with a real id taken from their collection, nested endpoints borrow the id
+  their parameter names, and sampling authenticates as an administrator so
+  endpoints behind a permission gate are sampled too.
+- The facade no longer answers with a fabricated `{"error": "Rails is not
+  available"}` payload; it raises a `NO_RUNTIME` error, so a missing runtime is
+  reported as a failure instead of data.
+- `UserFacingError` raised inside the executor is no longer re-wrapped as
+  `OPERATION_FAILED`, which used to hide the original code.
+- `ApiCapability` is the single source of truth for API authentication; the
+  GraphQL document no longer claims every route accepts API auth.
+
+### Removed
+
+- `lib/redmine_openapi/graphql/types.rb`, `mutations.rb`, `sources.rb` and the
+  whole `sensei/` directory, including the adapter that registered another
+  plugin's fields. Extension remains available through
+  `RedmineOpenapi::Graphql::Registry`.
+
 ## [1.0.1] - 2026-12-08
 
 ### Fixed

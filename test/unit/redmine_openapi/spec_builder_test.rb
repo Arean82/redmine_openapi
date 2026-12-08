@@ -124,4 +124,16 @@ class RedmineOpenapiSpecBuilderTest < Minitest::Test
   def test_document_omits_json_schema_dialect_for_30
     refute document('3.0.3').key?(:jsonSchemaDialect)
   end
+
+  def test_api_only_drops_actions_without_api_authentication
+    paths, = RedmineOpenapi::SpecBuilder.build(
+      ROUTES, api_capable: API_CAPABLE, api_only: true
+    )
+
+    paths.each_value do |operations|
+      operations.each_value do |operation|
+        assert operation.key?(:security), "an operation without API auth was kept: #{operation[:summary]}"
+      end
+    end
+  end
 end

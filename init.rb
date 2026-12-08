@@ -18,8 +18,22 @@ Redmine::Plugin.register :redmine_openapi do
     'include_plugins' => '1',
     'enable_graphql'  => '1',
     'require_login'   => '1',
-    'graphql_enable_mutations' => '0'
+    'graphql_enable_mutations' => '1',
+    'graphql_max_depth'           => '12',
+    'graphql_max_complexity'      => '500',
+    'graphql_rest_cost'           => '10',
+    'graphql_enable_introspection' => '1',
+    'graphql_infer_types'          => '1'
   }, partial: 'settings/openapi_settings'
+
+  # Applies GraphQL extensions registered by any plugin. Runs after every
+  # plugin initializer, so load order cannot hide a registration.
+  initializer 'redmine_openapi.graphql_extensions',
+              :after => :load_config_initializers do
+    Rails.application.config.to_prepare do
+      RedmineOpenapiSchema.apply_extensions! if defined?(RedmineOpenapiSchema)
+    end
+  end
 
   menu :admin_menu, :redmine_openapi,
        { controller: 'openapi', action: 'docs' },

@@ -3,6 +3,8 @@ require File.expand_path('../../test_helper', __dir__)
 # Runs inside the host application because it inspects the real schema the
 # plugin exposes. Skipped when the graphql gem is not installed.
 class RedmineOpenapiGraphqlSchemaTest < RedmineOpenapi::TestCase
+  GENERATED_TYPES = %w[Query Mutation JSON].freeze
+
   def setup
     super
     skip 'graphql gem is not installed' unless defined?(GraphQL::Schema)
@@ -14,52 +16,49 @@ class RedmineOpenapiGraphqlSchemaTest < RedmineOpenapi::TestCase
   end
 
   def mutation_field_names
-    return [] unless RedmineOpenapiSchema.respond_to?(:mutation) && RedmineOpenapiSchema.mutation
+    return [] unless RedmineOpenapiSchema.mutation
 
     RedmineOpenapiSchema.mutation.fields.keys
   end
 
-  def test_query_root_has_the_core_fields
-    %w[currentUser projects issues issue project].each do |name|
-      assert_includes query_field_names, name
+  def test_query_root_is_generated_from_the_document
+    assert RedmineOpenapiSchema.query_field_count.positive?,
+           'no query fields were generated from the OpenAPI document'
+  end
+
+  def test_every_query_field_comes_from_a_get_operation
+    refute_empty query_field_names
+
+    query_field_names.each do |name|
+      assert name.downcase.start_with?('get'),
+             "#{name} was not derived from a GET operation"
     end
   end
 
-  def test_single_record_lookups_exist
-    issue_field = RedmineOpenapiSchema.query.fields['issue']
-    project_field = RedmineOpenapiSchema.query.fields['project']
+  def test_no_model_types_are_declared_by_the_plugin
+    declared = RedmineOpenapiSchema.types.keys - GENERATED_TYPES
 
-    assert issue_field.arguments.key?('id')
-    assert project_field.arguments.key?('id')
-    assert project_field.arguments.key?('identifier')
+    assert_empty declared, "the plugin still declares types: #{declared.inspect}"
   end
 
-  def test_list_fields_are_paginated_connections
-    assert_includes RedmineOpenapiSchema.types.keys, 'IssueConnection'
-    assert_includes RedmineOpenapiSchema.types.keys, 'ProjectConnection'
-    assert_includes RedmineOpenapiSchema.types.keys, 'PageInfo'
-  end
-
-  def test_types_are_not_truncated
-    issue_fields = RedmineOpenapiSchema.types['Issue'].fields.keys
-
-    %w[createdOn updatedOn tracker author assignedTo project status].each do |name|
-      assert_includes issue_fields, name
+  def test_schema_defines_no_connection_types_of_its_own
+    declared = RedmineOpenapiSchema.types.keys.select do |name|
+      name.end_with?('Connection') || name.end_with?('Edge')
     end
+
+    assert_empty declared
   end
 
-  def test_user_private_fields_are_nullable
-    user = RedmineOpenapiSchema.types['User']
-
-    refute user.fields['mail'].type.non_null?
-    refute user.fields['admin'].type.non_null?
-  end
-
-  def test_mutations_are_opt_in
-    enabled = %w[1 yes true].include?(Setting.plugin_redmine_openapi.to_h['graphql_enable_mutations'].to_s)
+  def test_mutations_follow_the_plugin_setting
+    enabled = RedmineOpenapi::Graphql::SchemaDefinition.mutations_enabled?
 
     if enabled
       refute_empty mutation_field_names
+      mutation_field_names.each do |name|
+        refute name.downcase.start_with?('get'), "#{name} is a read exposed as a mutation"
+      end
+    else
+      assert_empty mutation_field_names
     end
   end
 
@@ -85,9 +84,7 @@ class RedmineOpenapiGraphqlSchemaTest < RedmineOpenapi::TestCase
   end
 
   def test_errors_have_a_stable_code
-    error = RedmineOpenapi::Graphql::ForbiddenError.new
-
-    assert_equal 'FORBIDDEN', error.code
+    assert_equal 'FORBIDDEN', RedmineOpenapi::Graphql::ForbiddenError.new.code
     assert_equal 'NOT_FOUND', RedmineOpenapi::Graphql::NotFoundError.new.code
     assert_equal 'UNAUTHENTICATED', RedmineOpenapi::Graphql::AuthenticationError.new.code
   end
@@ -96,6 +93,7 @@ class RedmineOpenapiGraphqlSchemaTest < RedmineOpenapi::TestCase
     sdl = RedmineOpenapiSchema.to_definition
 
     assert_includes sdl, 'type Query'
-    assert_includes sdl, 'type Issue'
+    assert_includes sdl, 'scalar JSON'
+    refute_includes sdl, 'type Issue '
   end
 end

@@ -16,20 +16,8 @@ sanitize_segment = lambda do |value|
   end.join
 end
 
-# Top level segments Redmine and common plugins already use. A plugin route is
-# loaded after the core routes, so reusing one of these would make the
-# documentation unreachable. Kept static on purpose: the route table is being
-# built while this file runs, so it must not be inspected here.
-RESERVED_SEGMENTS = %w[
-  account activity admin api_docs attachments atom boards calendar csv gantt
-  graphql_docs help import issues login logout mail_handler my news oauth
-  plugins preview projects queries reports roadmap search settings spent_time
-  sys time_entries uploads users versions welcome wiki
-].freeze
-
 base = sanitize_segment.call(settings['base_path'])
 base = 'openapi' if base.empty?
-base = 'openapi' if RESERVED_SEGMENTS.include?(base)
 
 # Version tokens instead of dotted versions: Rails dynamic segments never
 # match a dot, so "/openapi_viewer/swagger/3.1.0" can never route.

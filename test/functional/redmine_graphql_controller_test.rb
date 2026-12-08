@@ -1,5 +1,7 @@
 require File.expand_path('../../test_helper', __FILE__)
 
+# The GraphQL surface is generated from the OpenAPI document, so these tests
+# never name a model or a hand-written field: they assert the generated shape.
 class RedmineGraphqlControllerTest < RedmineOpenapi::IntegrationTest
   def setup
     super
@@ -10,7 +12,7 @@ class RedmineGraphqlControllerTest < RedmineOpenapi::IntegrationTest
       'include_plugins' => '1',
       'enable_graphql' => '1',
       'require_login' => '1',
-      'graphql_enable_mutations' => '0'
+      'graphql_enable_mutations' => '1'
     }
   end
 
@@ -26,79 +28,69 @@ class RedmineGraphqlControllerTest < RedmineOpenapi::IntegrationTest
     JSON.parse(response.body)
   end
 
+  # First generated query field that can be called without arguments.
+  def argument_free_query_field
+    RedmineOpenapiSchema.query.fields.each do |name, field|
+      required = field.arguments.values.select { |argument| argument.type.non_null? }
+      return name if required.empty?
+    end
+    nil
+  end
+
   def test_graphql_requires_login
-    post '/graphql', params: {query: '{ currentUser { id } }'}
+    post '/graphql', params: {query: '{ __typename }'}
 
     assert_response :redirect
   end
 
   def test_admin_can_execute_query
     log_user('admin', 'admin')
-    body = execute_query('{ currentUser { id login admin } }')
+    body = execute_query('{ __schema { queryType { name } } }')
 
     assert_response :success
     assert_nil body['errors']
-    assert body['data']['currentUser']
+    assert_equal 'Query', body.dig('data', '__schema', 'queryType', 'name')
   end
 
   def test_user_with_granted_permission_can_execute_query
     grant_api_documentation_permission
     log_user('jsmith', 'jsmith')
-    body = execute_query('{ currentUser { id login } }')
+    body = execute_query('{ __typename }')
 
     assert_response :success
     assert_nil body['errors']
-    assert_equal 'jsmith', body['data']['currentUser']['login']
+    assert_equal 'Query', body['data']['__typename']
   end
 
   def test_user_without_permission_is_forbidden
     log_user('jsmith', 'jsmith')
-    post '/graphql', params: {query: '{ currentUser { id } }'}
+    post '/graphql', params: {query: '{ __typename }'}
 
     assert_response :forbidden
   end
 
-  def test_single_record_lookup_returns_null_for_missing_issue
+  def test_query_type_exposes_generated_fields
     log_user('admin', 'admin')
-    body = execute_query('{ issue(id: "999999") { id subject } }')
+    body = execute_query('{ __schema { queryType { fields { name } } } }')
+
+    assert_response :success
+    names = body.dig('data', '__schema', 'queryType', 'fields').map { |field| field['name'] }
+
+    refute_empty names
+    names.each { |name| assert name.downcase.start_with?('get'), "#{name} is not a generated GET field" }
+  end
+
+  def test_generated_field_is_executable
+    log_user('admin', 'admin')
+    name = argument_free_query_field
+
+    skip 'no argument-free generated field' if name.nil?
+
+    body = execute_query("{ #{name} }")
 
     assert_response :success
     assert_nil body['errors']
-    assert_nil body['data']['issue']
-  end
-
-  def test_list_fields_are_paginated
-    log_user('admin', 'admin')
-    body = execute_query(<<~QUERY)
-      {
-        issues(first: 2) {
-          edges { node { id subject } }
-          pageInfo { hasNextPage endCursor }
-        }
-      }
-    QUERY
-
-    assert_response :success
-    assert_nil body['errors']
-    assert body['data']['issues']['edges'].is_a?(Array)
-    assert body['data']['issues']['pageInfo'].key?('hasNextPage')
-  end
-
-  def test_associations_resolve_through_the_dataloader
-    log_user('admin', 'admin')
-    body = execute_query('{ issues(first: 1) { edges { node { id project { identifier } author { login } } } } }')
-
-    assert_response :success
-    assert_nil body['errors']
-  end
-
-  def test_mutation_is_rejected_when_mutations_are_disabled
-    log_user('admin', 'admin')
-    body = execute_query('mutation { approveProposal(id: "1") { proposal { id status } errors { message } } }')
-
-    assert_response :success
-    assert body['errors'].present?
-    assert_nil body['data'].to_h['approveProposal']
+    assert body['data'].key?(name)
   end
 
   def test_extension_field_is_queryable
@@ -120,30 +112,10 @@ class RedmineGraphqlControllerTest < RedmineOpenapi::IntegrationTest
 
   def test_invalid_variables_are_reported
     log_user('admin', 'admin')
-    post '/graphql', params: {query: '{ currentUser { id } }', variables: '{not json'}
+    post '/graphql', params: {query: '{ __typename }', variables: '{not json'}
 
     assert_response :bad_request
     body = JSON.parse(response.body)
     assert_equal 'BAD_VARIABLES', body['errors'].first['extensions']['code']
-  end
-
-  def test_proposals_field_exists_when_sensei_is_installed
-    skip 'redmine_sensei is not installed' unless defined?(::SenseiProposal)
-    log_user('admin', 'admin')
-    body = execute_query('{ proposals(first: 1) { edges { node { id status } } } }')
-
-    assert_response :success
-    assert_nil body['errors']
-  end
-
-  def test_approve_requires_the_review_permission
-    skip 'redmine_sensei is not installed' unless defined?(::SenseiProposal)
-    grant_api_documentation_permission
-    log_user('jsmith', 'jsmith')
-    # jsmith has no review permission, so the mutation payload carries an error
-    # rather than applying anything.
-    body = execute_query('mutation { approveProposal(id: "1") { proposal { id } errors { message code } } }')
-
-    assert_response :success
   end
 end
