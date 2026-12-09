@@ -508,9 +508,33 @@ The full history is in [CHANGELOG.md](CHANGELOG.md). Current plugin version:
 
 Added
 
-- Typed `offset`/`limit` pagination on collection fields, matching Redmine's own
-  API contract.
-- Readable generated type names (`GeneratedGetProjectsIndexProjects`).
+- **GraphQL schema generated from the OpenAPI document.** GET operations become
+  query fields, writes become mutations; path parameters become required `ID`
+  arguments and declared query parameters become optional arguments. The
+  hand-written model types, mutations and the plugin-specific adapter are gone,
+  so the plugin names no other plugin and no Redmine model.
+- **Typed results inferred from real responses.** Collection endpoints are
+  sampled once at boot and the shape becomes a real GraphQL object type.
+  Unsampled operations keep the `JSON` scalar.
+- **Typed `offset`/`limit` pagination** on collection fields, matching Redmine's
+  own API contract.
+- **Readable generated type names** (`GeneratedGetProjectsIndexProjects`).
+- **`graphql_infer_types`** (default on) — switches response sampling off.
+- **`graphql_rest_cost`** (default `10`) — a generated field performs a REST
+  round trip, so it is charged that complexity instead of `1`.
+- **`graphql_enable_introspection`** (default on) — turn off to hide the schema.
+- **`graphql_sampling_api_key`** / `REDMINE_OPENAPI_SAMPLING_API_KEY` — optional
+  identity for sampling permission-gated endpoints.
+- **Request-scoped GET memoisation** — identical GET URLs in one query share one
+  REST call.
+
+Changed
+
+- Only API-capable operations are generated, so HTML actions such as `#new` and
+  `#edit` can never become fields.
+- `graphql_enable_mutations` decides whether a mutation root exists at all.
+- Schema-shaping settings take effect on the next request instead of needing a
+  restart.
 
 Fixed
 
@@ -523,46 +547,14 @@ Fixed
   errors (`FORBIDDEN`, `NOT_FOUND`, `UNAUTHENTICATED`, `UPSTREAM_<code>`).
 - An empty sampling result was cached forever, disabling type inference.
 - Session identity was not carried into the internal request.
-- The host-application suites could not run; `test/run.sh` now runs them.
-
-### Unreleased
-
-Added
-
-- Typed results: collection endpoints are sampled once at boot and their shape
-  becomes a real GraphQL object type. Unsampled operations keep the `JSON`
-  scalar. Cached in `tmp/redmine_openapi_graphql_shapes.json`.
-- `graphql_infer_types` (default on) — switches response sampling off.
-- `graphql_rest_cost` (default `10`) — every generated field performs a REST
-  round trip, so it is charged that complexity instead of `1`.
-- `graphql_enable_introspection` (default on) — turn off to hide the schema.
-- Request-scoped GET memoisation — identical GET URLs in one query share one
-  REST call.
-
-Changed
-
-- The GraphQL schema is generated from the OpenAPI document. The hand-written
-  model types, mutations and the plugin-specific adapter were removed: every
-  field is one operation of the document, and every resolver calls the REST
-  route that operation describes.
-- Generated fields accept the query parameters the operation declares, plus a
-  `params: JSON` argument for any filter the document does not declare.
-- `graphql_enable_mutations` now decides whether a mutation root exists at all.
-- Only API-capable operations are generated: HTML actions such as `#new` and
-  `#edit` can no longer become fields.
-
-Fixed
-
-- Schema-shaping settings take effect on the next request instead of needing a
-  restart.
-- Type inference now samples member endpoints (with a real id), nested endpoints
-  (using the id their parameter names) and permission-gated endpoints (as an
-  administrator).
 - A missing Rails runtime is reported as a `NO_RUNTIME` error instead of a
   fabricated `{"error": ...}` payload.
 - `UserFacingError` is no longer re-wrapped, so its original code survives.
 - API capability is resolved in one place, so the document no longer claims
   every route accepts API authentication.
+- Type inference samples member endpoints (with a real id), nested endpoints
+  (using the id their parameter names) and permission-gated endpoints.
+- The host-application suites could not run; `test/run.sh` now runs them.
 
 ### 1.0.1 — 2026-12-08
 
