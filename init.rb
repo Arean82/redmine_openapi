@@ -6,7 +6,7 @@ Redmine::Plugin.register :redmine_openapi do
   name 'Redmine OpenAPI & GraphQL'
   author 'Arean Narrayan'
   description 'Dynamic OpenAPI 3.0 / 3.1 / 3.2 spec generator (Swagger UI / RapiDoc / Stoplight Elements) and GraphQL explorer for Redmine core and plugins.'
-  version '1.0.1'
+  version '1.1.0'
   url 'https://github.com/Arean82/redmine_openapi'
   author_url 'https://github.com/Arean82'
   requires_redmine version_or_higher: '6.0.0'
@@ -23,21 +23,24 @@ Redmine::Plugin.register :redmine_openapi do
     'graphql_max_complexity'      => '500',
     'graphql_rest_cost'           => '10',
     'graphql_enable_introspection' => '1',
-    'graphql_infer_types'          => '1'
+    'graphql_infer_types'          => '1',
+    'graphql_sampling_api_key'     => ''
   }, partial: 'settings/openapi_settings'
-
-  # Applies GraphQL extensions registered by any plugin. Runs after every
-  # plugin initializer, so load order cannot hide a registration.
-  initializer 'redmine_openapi.graphql_extensions',
-              :after => :load_config_initializers do
-    Rails.application.config.to_prepare do
-      RedmineOpenapiSchema.apply_extensions! if defined?(RedmineOpenapiSchema)
-    end
-  end
 
   menu :admin_menu, :redmine_openapi,
        { controller: 'openapi', action: 'docs' },
        caption: :label_api_documentation,
        icon: 'help',
        html: { class: 'icon icon-help' }
+end
+
+# Applies the GraphQL extensions registered by any plugin. `to_prepare` runs
+# after every plugin has been loaded, so load order cannot hide a registration.
+Rails.configuration.to_prepare do
+  begin
+    RedmineOpenapiSchema.apply_extensions!
+  rescue NameError
+    # The schema constant is absent only when the plugin is being removed.
+    nil
+  end
 end

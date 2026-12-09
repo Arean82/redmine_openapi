@@ -60,14 +60,42 @@ module RedmineOpenapi
           require 'redmine_openapi/graphql/type_inference' unless defined?(RedmineOpenapi::Graphql::TypeInference)
           require 'redmine_openapi/graphql/shape_source' unless defined?(RedmineOpenapi::Graphql::ShapeSource)
 
-          RedmineOpenapi::Graphql::ShapeSource.shapes(
+          sampled = RedmineOpenapi::Graphql::ShapeSource.shapes(
             document,
             :cache_path => shape_cache_path,
             :fingerprint => shapes_fingerprint(document)
           )
+
+          warn sampling_hint if sampled.empty?
+          warn api_disabled_hint unless rest_api_enabled?
+          sampled
         rescue StandardError => e
           warn "redmine_openapi: response sampling skipped (#{e.class}: #{e.message})"
           {}
+        end
+
+        # An operator who sees untyped JSON needs to know why, once per boot.
+        # The facade is usable either way, but an operator should know that
+        # API-key clients stay locked out while the setting is off.
+        def api_disabled_hint
+          'redmine_openapi: the REST API is disabled (Administration > Settings ' \
+            '> API), so API-key clients cannot reach /openapi or /graphql. ' \
+            'Signed-in HTML access still works.'
+        end
+
+        def rest_api_enabled?
+          return true unless defined?(::Setting)
+
+          ::Setting.rest_api_enabled? ? true : false
+        rescue StandardError
+          true
+        end
+
+        def sampling_hint
+          'redmine_openapi: no response could be sampled, so every GraphQL field ' \
+            'stays the JSON scalar. Response sampling needs the REST API: enable ' \
+            'Administration > Settings > API > Enable REST web service, or set ' \
+            'graphql_infer_types to 0 to silence this message.'
         end
 
         def inference_enabled?

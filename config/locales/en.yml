@@ -29,6 +29,8 @@ en:
   label_openapi_graphql_rest_cost_hint: "Each generated field performs one REST round trip, so it is charged this much complexity. Applied on the next request."
   label_openapi_graphql_infer_types: "Infer GraphQL Types from API Responses"
   label_openapi_graphql_infer_types_hint: "Samples each endpoint once to build real object types. When off, every field returns JSON. Applied on the next request."
+  label_openapi_graphql_sampling_key: "Sampling API Key"
+  label_openapi_graphql_sampling_key_hint: "Optional. An administrator's API key, used only to sample responses for type inference. Leave empty to sample anonymously. REDMINE_OPENAPI_SAMPLING_API_KEY overrides it. Applied on the next request."
   label_openapi_graphql_introspection: "Enable GraphQL Introspection"
   label_openapi_graphql_introspection_hint: "Turn off in production to hide the schema from clients. Applied on the next request."
   label_openapi_graphql_mutations: "Enable GraphQL Mutations"

@@ -17,7 +17,7 @@ class RedmineGraphqlController < ApplicationController
     result = RedmineOpenapiSchema.execute(
       params[:query],
       variables: variables,
-      context: {current_user: User.current},
+      context: {current_user: User.current, cookie: session_cookie},
       operation_name: params[:operationName]
     )
     render json: result
@@ -66,6 +66,14 @@ class RedmineGraphqlController < ApplicationController
     return true if User.current.allowed_to_globally?(API_DOCS_PERMISSION)
 
     deny_access
+  end
+
+  # Forwarded to the internal request so the route's own authorization sees the
+  # signed-in user even when the REST API is disabled.
+  def session_cookie
+    request.headers['Cookie'].presence || request.env['HTTP_COOKIE'].presence
+  rescue StandardError
+    nil
   end
 
   def api_client_request?

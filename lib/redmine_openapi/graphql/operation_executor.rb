@@ -41,9 +41,24 @@ module RedmineOpenapi
       # and the generic params hash appended as a query string.
       def compose_url(path, params, query = {}, extra = nil)
         params = params.to_h
-        url = expand(path, params)
+        url = json_format(expand(path, params))
 
         append_query(url, merge_hashes(query, extra))
+      end
+
+      # Redmine only treats a request as an API request when the format is
+      # explicit (`api_request?` reads params[:format]). Without it, actions
+      # guarded by `require_admin_or_api_request` answer 406. The extension is
+      # added here, so no route in the document has to carry it.
+      def json_format(path)
+        text = path.to_s
+        return text if text.empty?
+
+        last = text.rindex('/')
+        segment = last.nil? ? text : text[(last + 1)..].to_s
+        return text if segment.include?('.')
+
+        "#{text}.json"
       end
 
       def call(path:, verb:, params:, context:, query: {})
@@ -72,8 +87,9 @@ module RedmineOpenapi
 
         status, _headers, response = ::Rails.application.call(env)
         payload = read_body(response)
-        parsed = parse_json(payload)
+        raise_for_status(status, payload)
 
+        parsed = parse_json(payload)
         result = parsed.nil? ? { 'status' => status, 'body' => payload } : parsed
         cache_write(context, url, result) if cacheable
 
@@ -84,10 +100,62 @@ module RedmineOpenapi
         raise RedmineOpenapi::Graphql::UserFacingError.new(e.message, :code => 'OPERATION_FAILED')
       end
 
+      # An upstream failure is a failure of the field, never data: returning the
+      # status as a payload would report a forbidden call as a success.
+      def raise_for_status(status, payload)
+        code = status.to_i
+        return if code >= 200 && code < 300
+
+        message = error_message(payload)
+
+        case code
+        when 401
+          raise RedmineOpenapi::Graphql::AuthenticationError.new(message || 'This operation requires a signed-in user')
+        when 403
+          raise RedmineOpenapi::Graphql::ForbiddenError.new(message || 'You are not allowed to perform this operation')
+        when 404
+          raise RedmineOpenapi::Graphql::NotFoundError.new(message || 'Record not found')
+        when 406
+          raise RedmineOpenapi::Graphql::UserFacingError.new(
+            message || 'The endpoint refused the request format', :code => 'NOT_ACCEPTABLE'
+          )
+        else
+          raise RedmineOpenapi::Graphql::UserFacingError.new(
+            message || "The endpoint answered #{code}", :code => "UPSTREAM_#{code}"
+          )
+        end
+      end
+
+      # Redmine renders API errors as {"errors": [...]}; the first message is
+      # shown to the caller and nothing else is leaked.
+      def error_message(payload)
+        parsed = parse_json(payload)
+        return nil unless parsed.is_a?(Hash)
+
+        errors = parsed['errors'] || parsed[:errors]
+        return nil unless errors.is_a?(Array)
+
+        first = errors.first
+        return first if first.is_a?(String)
+        return nil unless first.is_a?(Hash)
+
+        (first['message'] || first[:message]).to_s
+      end
+
       # Carries the caller's identity into the internal request so the route's
       # own authorization sees the same user.
+      #
+      # The session cookie is preferred: it works whether or not the REST API is
+      # enabled, and it needs no credential of its own. The API key is the
+      # fallback for callers that authenticate with one.
       def attach_identity(env, context)
-        user = context && context[:current_user]
+        return if context.nil?
+
+        cookie = context[:cookie]
+        env['HTTP_COOKIE'] = cookie.to_s if cookie.is_a?(String) && !cookie.empty?
+        return unless env['HTTP_COOKIE'].nil?
+
+        user = context[:current_user]
         return unless user
 
         env['HTTP_X_REDMINE_API_KEY'] = user.api_key.to_s if user.respond_to?(:api_key)

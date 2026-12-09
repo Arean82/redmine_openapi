@@ -1,0 +1,5 @@
+---
+# Redmine excludes the test group from .bundle/config, so the plugin ships its
+# own bundler config. Nothing outside plugin-owned gems changes.
+BUNDLE_PATH: "vendor/bundle"
+BUNDLE_WITHOUT: "development"

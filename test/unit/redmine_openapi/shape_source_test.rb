@@ -194,4 +194,55 @@ class RedmineOpenapiShapeSourceTest < Minitest::Test
 
     assert_empty requested
   end
+
+  def test_an_empty_result_is_not_cached
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'shapes.json')
+      Shapes.shapes(document, :sampler => sampler({}), :cache_path => path, :fingerprint => 'f1')
+
+      refute File.exist?(path), 'an empty sample must not be cached'
+    end
+  end
+
+  def test_an_empty_cache_file_is_ignored
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'shapes.json')
+      File.write(path, JSON.generate('fingerprint' => 'f1', 'shapes' => {}))
+      shapes = Shapes.shapes(document, :sampler => sampler('/issues' => [{'id' => 1}]),
+                             :cache_path => path, :fingerprint => 'f1')
+
+      assert shapes.key?('get /issues')
+    end
+  end
+
+  # Redmine needs an explicit format to treat the request as an API request.
+  # A custom sampler receives the logical path; the transport adds the format.
+  def test_the_sampled_path_carries_the_json_format
+    assert_equal '/issues.json', Shapes.sampling_path('/issues')
+    assert_equal '/issues/1.json', Shapes.sampling_path('/issues/1')
+    assert_equal '/issues.json', Shapes.sampling_path('/issues.json')
+    assert_equal '', Shapes.sampling_path('')
+  end
+
+  def test_the_sampling_key_comes_from_the_environment
+    previous = ENV[Shapes::ENV_KEY]
+    ENV[Shapes::ENV_KEY] = 'env-key'
+    Shapes.reset_sampling_key!
+
+    assert_equal 'env-key', Shapes.sampling_api_key
+  ensure
+    ENV[Shapes::ENV_KEY] = previous
+    Shapes.reset_sampling_key!
+  end
+
+  def test_no_sampling_key_means_anonymous_sampling
+    previous = ENV[Shapes::ENV_KEY]
+    ENV.delete(Shapes::ENV_KEY)
+    Shapes.reset_sampling_key!
+
+    assert_nil Shapes.sampling_api_key
+  ensure
+    ENV[Shapes::ENV_KEY] = previous
+    Shapes.reset_sampling_key!
+  end
 end

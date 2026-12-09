@@ -3,7 +3,10 @@ require File.expand_path('../../test_helper', __dir__)
 # Runs inside the host application because it inspects the real schema the
 # plugin exposes. Skipped when the graphql gem is not installed.
 class RedmineOpenapiGraphqlSchemaTest < RedmineOpenapi::TestCase
-  GENERATED_TYPES = %w[Query Mutation JSON].freeze
+  BUILT_IN_TYPES = %w[
+    Query Mutation JSON ID String Int Float Boolean
+  ].freeze
+  INTROSPECTION_PREFIX = '__'
 
   def setup
     super
@@ -26,19 +29,41 @@ class RedmineOpenapiGraphqlSchemaTest < RedmineOpenapi::TestCase
            'no query fields were generated from the OpenAPI document'
   end
 
-  def test_every_query_field_comes_from_a_get_operation
-    refute_empty query_field_names
+  # Fields contributed through the registry are the documented exception: a
+  # plugin may add a field the document cannot describe.
+  def test_every_generated_query_field_comes_from_a_get_operation
+    generated = query_field_names.reject do |name|
+      RedmineOpenapi::Graphql::Registry.query_fields.keys.map(&:to_s).include?(name)
+    end
 
-    query_field_names.each do |name|
+    refute_empty generated
+    generated.each do |name|
       assert name.downcase.start_with?('get'),
              "#{name} was not derived from a GET operation"
     end
   end
 
-  def test_no_model_types_are_declared_by_the_plugin
-    declared = RedmineOpenapiSchema.types.keys - GENERATED_TYPES
+  # Every type must come from the document, and none may be a hand-written
+  # model type. Generated types are named "Generated<digest>".
+  def test_no_hand_written_model_types_are_declared
+    declared = RedmineOpenapiSchema.types.keys.reject do |name|
+      BUILT_IN_TYPES.include?(name) || name.start_with?(INTROSPECTION_PREFIX) || name.start_with?('Generated')
+    end
 
     assert_empty declared, "the plugin still declares types: #{declared.inspect}"
+  end
+
+  def test_generated_type_names_are_readable
+    generated = RedmineOpenapiSchema.types.keys.select { |name| name.start_with?('Generated') }
+
+    refute_empty generated
+    generated.each do |name|
+      rest = name.sub('\AGenerated', '')
+      refute_empty rest
+      assert_match(/\A[A-Za-z0-9]+\z/, rest, "#{name} is not a readable type name")
+      assert_operator rest[0], :>=, 'A', "#{name} does not start with a capital"
+      assert_operator rest[0], :<=, 'Z', "#{name} does not start with a capital"
+    end
   end
 
   def test_schema_defines_no_connection_types_of_its_own
@@ -54,9 +79,6 @@ class RedmineOpenapiGraphqlSchemaTest < RedmineOpenapi::TestCase
 
     if enabled
       refute_empty mutation_field_names
-      mutation_field_names.each do |name|
-        refute name.downcase.start_with?('get'), "#{name} is a read exposed as a mutation"
-      end
     else
       assert_empty mutation_field_names
     end

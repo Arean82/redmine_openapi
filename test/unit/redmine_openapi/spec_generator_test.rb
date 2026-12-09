@@ -8,6 +8,9 @@ rescue LoadError
 end
 
 require File.expand_path('../../../lib/redmine_openapi/graphql/user_facing_error', __dir__)
+require File.expand_path('../../../lib/redmine_openapi/graphql/forbidden_error', __dir__)
+require File.expand_path('../../../lib/redmine_openapi/graphql/not_found_error', __dir__)
+require File.expand_path('../../../lib/redmine_openapi/graphql/authentication_error', __dir__)
 require File.expand_path('../../../lib/redmine_openapi/graphql/json_scalar', __dir__)
 require File.expand_path('../../../lib/redmine_openapi/graphql/registry', __dir__)
 require File.expand_path('../../../lib/redmine_openapi/graphql/operation_executor', __dir__)
@@ -123,17 +126,58 @@ class RedmineOpenapiSpecGeneratorTest < Minitest::Test
   def test_compose_url_appends_query_arguments
     url = Executor.compose_url('/issues/{id}', {:id => 7}, {:offset => 0, :limit => 25})
 
-    assert_equal '/issues/7?offset=0&limit=25', url
+    assert_equal '/issues/7.json?offset=0&limit=25', url
   end
 
   def test_compose_url_merges_the_params_hash
     url = Executor.compose_url('/issues', {}, {}, {'status_id' => 5})
 
-    assert_equal '/issues?status_id=5', url
+    assert_equal '/issues.json?status_id=5', url
   end
 
   def test_compose_url_without_query_arguments
-    assert_equal '/issues/7', Executor.compose_url('/issues/{id}', {:id => 7})
+    assert_equal '/issues/7.json', Executor.compose_url('/issues/{id}', {:id => 7})
+  end
+
+  # Redmine only treats a request as an API request when the format is
+  # explicit; without it, guarded actions answer 406.
+  def test_the_json_format_is_always_requested
+    assert_equal '/projects.json', Executor.json_format('/projects')
+    assert_equal '/issues/7.json', Executor.json_format('/issues/7')
+    assert_equal '/projects.json', Executor.json_format('/projects.json')
+  end
+
+  def test_upstream_statuses_become_graphql_errors
+    {
+      401 => RedmineOpenapi::Graphql::AuthenticationError,
+      403 => RedmineOpenapi::Graphql::ForbiddenError,
+      404 => RedmineOpenapi::Graphql::NotFoundError
+    }.each do |status, klass|
+      error = assert_raises(klass) { Executor.raise_for_status(status, '') }
+      refute_nil error.code
+    end
+  end
+
+  def test_a_server_error_carries_the_status_code
+    error = assert_raises(RedmineOpenapi::Graphql::UserFacingError) do
+      Executor.raise_for_status(503, '')
+    end
+
+    assert_equal 'UPSTREAM_503', error.code
+  end
+
+  def test_a_successful_status_is_not_an_error
+    assert_nil Executor.raise_for_status(200, '')
+    assert_nil Executor.raise_for_status(204, '')
+  end
+
+  def test_the_upstream_error_message_is_used
+    payload = '{"errors":[{"message":"Project not found"}]}'
+    error = assert_raises(RedmineOpenapi::Graphql::NotFoundError) do
+      Executor.raise_for_status(404, payload)
+    end
+
+    assert_equal 'Project not found', error.message
   end
 
   def test_path_level_parameters_apply_to_every_operation
@@ -201,7 +245,7 @@ class RedmineOpenapiSpecGeneratorTest < Minitest::Test
   def test_absolute_urls_are_not_produced_for_parameter_placeholders
     url = Executor.compose_url('/issues/{id}', {:id => 4}, {:offset => 2}, {'per_page' => 1})
 
-    assert_equal '/issues/4?offset=2&per_page=1', url
+    assert_equal '/issues/4.json?offset=2&per_page=1', url
   end
 
   def test_a_get_exception_is_reported_rather_than_returned
@@ -269,5 +313,60 @@ class RedmineOpenapiSpecGeneratorTest < Minitest::Test
 
     assert_equal GraphQL::Types::Int, object_type.fields['id'].type
     assert_equal GraphQL::Types::String, object_type.fields['name'].type
+  end
+
+  # Pagination follows Redmine's own API contract (offset/limit) and is offered
+  # only when the sampled response shows a collection.
+  # Redmine's real list envelope.
+  def collection_shape
+    RedmineOpenapi::Graphql::TypeInference.descriptor(
+      'projects' => [{'id' => 1}], 'total_count' => 1, 'offset' => 0, 'limit' => 25
+    )
+  end
+
+  def test_a_collection_field_exposes_offset_and_limit
+    query, = Generator.build(document, nil, :shapes => {'get /issues' => collection_shape})
+    arguments = query.fields['getIssuesIndex'].arguments
+
+    assert arguments.key?('offset')
+    assert arguments.key?('limit')
+    assert_equal GraphQL::Types::Int, arguments['offset'].type
+    assert_equal GraphQL::Types::Int, arguments['limit'].type
+  end
+
+  def test_a_single_record_field_has_no_paging_arguments
+    shape = RedmineOpenapi::Graphql::TypeInference.descriptor('id' => 1, 'name' => 'n')
+    query, = Generator.build(document, nil, :shapes => {'get /issues/{id}' => shape})
+    arguments = query.fields['getIssuesShow'].arguments
+
+    refute arguments.key?('offset')
+    refute arguments.key?('limit')
+  end
+
+  def test_a_bare_array_response_is_also_a_collection
+    shape = RedmineOpenapi::Graphql::TypeInference.descriptor([{'id' => 1}])
+    query, = Generator.build(document, nil, :shapes => {'get /issues' => shape})
+
+    assert query.fields['getIssuesIndex'].arguments.key?('limit')
+  end
+
+  def test_declared_paging_parameters_are_not_duplicated
+    doc = {paths: {'/issues' => {get: {
+      operationId: 'get_issues_index',
+      parameters: [{name: 'offset', in: 'query', schema: {type: 'integer'}}]
+    }}}}
+    query, = Generator.build(doc, nil, :shapes => {'get /issues' => collection_shape})
+    names = query.fields['getIssuesIndex'].arguments.keys
+
+    assert_equal 1, names.count('offset')
+  end
+
+  def test_type_names_are_readable
+    query, = Generator.build(document, nil, :shapes => {'get /issues' => collection_shape})
+    wrapper = query.fields['getIssuesIndex'].type.unwrap
+    element = wrapper.fields['projects'].type.unwrap
+
+    assert_equal 'GeneratedGetIssuesIndex', wrapper.graphql_name
+    assert_equal 'GeneratedGetIssuesIndexProjects', element.graphql_name
   end
 end

@@ -93,36 +93,57 @@ module RedmineOpenapi
 
       # Arguments come from the path template, the operation's declared query
       # parameters, and for writes a JSON body.
+      # A collection is recognised from the response itself: either a JSON array,
+      # or the single-array wrapper Redmine uses ({"projects": [...]}). Nothing
+      # about the route is assumed.
+      def collection_shape?(descriptor)
+        return false if descriptor.nil?
+
+        return true if descriptor[:kind] == :array
+
+        return false unless descriptor[:kind] == :object
+
+        # Redmine wraps a list with metadata (total_count, offset, limit), so a
+        # single array of objects among scalar metadata marks a collection.
+        arrays = descriptor[:fields].values.select { |child| child[:kind] == :array }
+        return false unless arrays.size == 1
+
+        items = arrays.first[:items]
+        items[:kind] == :object
+      rescue StandardError
+        false
+      end
+
       # Maps a sampled response shape onto a GraphQL return type. Without a
       # shape the field stays a JSON scalar: exposed, but untyped.
-      def response_type(descriptor, types)
+      def response_type(descriptor, types, hint = nil)
         return RedmineOpenapi::Graphql::JsonScalar if descriptor.nil?
 
         case descriptor[:kind]
         when :scalar
           GraphQL::Types.const_get(descriptor[:type])
         when :array
-          [response_type(descriptor[:items], types), { :null => true }]
+          [response_type(descriptor[:items], types, hint), { :null => true }]
         when :object
-          object_type(descriptor, types)
+          object_type(descriptor, types, hint)
         else
           RedmineOpenapi::Graphql::JsonScalar
         end
       end
 
-      def object_type(descriptor, types)
+      def object_type(descriptor, types, hint = nil)
         signature = RedmineOpenapi::Graphql::TypeInference.signature(descriptor)
         cached = types[signature]
         return cached unless cached.nil?
 
-        klass = new_object(type_name(signature), 'Generated from the sampled response of an operation.')
+        klass = new_object(type_name(signature, hint), 'Generated from the sampled response of an operation.')
         types[signature] = klass
 
         descriptor[:fields].each do |key, child|
           field_name = graphql_key(key)
           next if field_name.nil?
 
-          klass.field(field_name, response_type(child, types), null: true)
+          klass.field(field_name, response_type(child, types, "#{hint}#{graphql_type_fragment(key)}"), null: true)
           klass.define_method(field_name) do
             source = object
             next nil unless source.is_a?(Hash)
@@ -135,17 +156,38 @@ module RedmineOpenapi
         klass
       end
 
-      # A stable type name per shape, so the same structure is declared once
-      # however many operations return it.
-      def type_name(signature)
-        digest = begin
-          require 'digest/md5'
-          Digest::MD5.hexdigest(signature.to_s)[0, 12]
-        rescue StandardError
-          nil
-        end
+      # A readable, stable type name. The digest is kept only as a tie-breaker
+      # when two different shapes would otherwise share a name.
+      def type_name(signature, hint = nil)
+        base = hint.to_s.empty? ? nil : "#{TYPE_PREFIX}#{graphql_type_fragment(hint)}"
+        base ||= "#{TYPE_PREFIX}Type"
 
-        digest.nil? ? "#{TYPE_PREFIX}Type" : "#{TYPE_PREFIX}#{digest}"
+        @type_names ||= {}
+        claimed = @type_names[base]
+        return base if claimed.nil? || claimed == signature
+
+        @type_names[base] = signature
+        "#{base}#{short_digest(signature)}"
+      rescue StandardError
+        base
+      end
+
+      # "get_issues_index" -> "GetIssuesIndex", "projects" -> "Projects"
+      def graphql_type_fragment(text)
+        text.to_s.split('_').map do |part|
+          cleaned = part.each_char.select do |char|
+            ('a'..'z').cover?(char) || ('A'..'Z').cover?(char) || ('0'..'9').cover?(char)
+          end.join
+
+          cleaned.empty? ? '' : cleaned[0].upcase + cleaned[1..].to_s
+        end.join
+      end
+
+      def short_digest(signature)
+        require 'digest/md5'
+        Digest::MD5.hexdigest(signature.to_s)[0, 6]
+      rescue StandardError
+        ''
       end
 
       # JSON keys are not always valid GraphQL names; the resolver still reads
@@ -179,13 +221,20 @@ module RedmineOpenapi
 
         # The block runs with the field as self, which is where arguments are
         # declared; the closure supplies the names discovered above.
-        return_type = response_type(shapes[RedmineOpenapi::Graphql::ShapeSource.key(verb, path)], types)
+        shape = shapes[RedmineOpenapi::Graphql::ShapeSource.key(verb, path)]
+        return_type = response_type(shape, types, name)
+        declared_names = query_parameters.map { |parameter| parameter[:name] }
+        paged = !writable && collection_shape?(shape)
 
         type.field(name, return_type, null: true,
                    description: description, complexity: cost) do
           path_names.each { |parameter| argument(parameter, GraphQL::Types::ID, required: true) }
           query_parameters.each do |parameter|
             argument(parameter[:name], parameter[:type], required: parameter[:required])
+          end
+          if paged
+            argument(:offset, GraphQL::Types::Int, required: false) unless declared_names.include?(:offset)
+            argument(:limit, GraphQL::Types::Int, required: false) unless declared_names.include?(:limit)
           end
           argument(:body, RedmineOpenapi::Graphql::JsonScalar, required: false) if writable
           # An untyped escape hatch for any filter the document does not declare.

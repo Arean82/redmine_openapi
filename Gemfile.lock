@@ -1,0 +1,26 @@
+GEM
+  specs:
+    base64 (0.3.0)
+    fiber-storage (1.0.1)
+    graphql (2.6.16)
+      base64
+      fiber-storage
+      logger
+    logger (1.7.0)
+
+PLATFORMS
+  ruby
+  x86_64-linux
+
+DEPENDENCIES
+  graphql (~> 2.3)
+
+CHECKSUMS
+  base64 (0.3.0)
+  bundler (4.0.23) sha256=407ba8a1d928f412847f819aa5f8b6aef7c59fb51feb517112af8a165487287b
+  fiber-storage (1.0.1)
+  graphql (2.6.16)
+  logger (1.7.0)
+
+BUNDLED WITH
+  4.0.23

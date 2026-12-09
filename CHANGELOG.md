@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 The version documented here is the plugin version declared in `init.rb`, not the
 OpenAPI version of the generated document.
 
-## [Unreleased]
+## [1.1.0] - 2026-12-09
 
 ### Changed
 
@@ -27,6 +27,17 @@ OpenAPI version of the generated document.
 
 ### Added
 
+- **Typed pagination.** A field takes `offset` and `limit` arguments when its
+  sampled response is a collection (Redmine's list envelope or a bare array).
+  Same names and semantics as the REST API; no route-specific knowledge.
+- **Readable generated type names.** `GeneratedGetProjectsIndex` and
+  `GeneratedGetProjectsIndexProjects` instead of a digest. A digest suffix
+  remains only as a tie-breaker between two identical-looking shapes.
+- **`REDMINE_OPENAPI_SAMPLING_API_KEY`** (or the `graphql_sampling_api_key`
+  setting). Response sampling no longer looks up an administrator through a
+  Redmine model; the optional identity is configuration, so the plugin names no
+  application class.
+
 - **Typed results inferred from real responses.** Collection endpoints are
   sampled once at boot and the response shape becomes a real GraphQL object
   type, so fields are no longer all `JSON`. Sampling reads keys and value types
@@ -45,6 +56,14 @@ OpenAPI version of the generated document.
 
 ### Fixed
 
+- **Session identity is carried into internal requests** through the caller's
+  cookie when present, instead of relying on an API key that Redmine ignores
+  while the REST API is disabled.
+- **The host-application suites run again.** Redmine's `.bundle/config` excludes
+  the development and test groups, so the plugin ships `test/run.sh` with its own
+  Bundler config. `graphql_schema_test` 10 runs / 322 assertions and the
+  functional suite 8 runs / 300 assertions both pass.
+
 - **Schema settings no longer need a restart.** The schema is rebuilt whenever a
   schema-shaping setting, the extension registry or the document changes, so
   mutations, depth, complexity, cost, introspection and type inference take
@@ -53,6 +72,13 @@ OpenAPI version of the generated document.
   with a real id taken from their collection, nested endpoints borrow the id
   their parameter names, and sampling authenticates as an administrator so
   endpoints behind a permission gate are sampled too.
+- **The plugin could not boot.** `init.rb` called `initializer`, which is not part
+  of `Redmine::Plugin`; the registration raised `NoMethodError` and no plugin
+  code loaded. Replaced with `Rails.configuration.to_prepare`, the seam every
+  other plugin in `plugins/` uses.
+- **An empty sampling result was cached forever**, which disabled type inference
+  permanently after one unlucky boot. An empty result is no longer written or
+  trusted.
 - The facade no longer answers with a fabricated `{"error": "Rails is not
   available"}` payload; it raises a `NO_RUNTIME` error, so a missing runtime is
   reported as a failure instead of data.

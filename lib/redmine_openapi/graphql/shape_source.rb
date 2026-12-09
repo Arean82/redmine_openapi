@@ -5,6 +5,12 @@ rescue LoadError
   # Both are stdlib; the guard keeps the file loadable in a restricted process.
 end
 
+begin
+  require 'redmine_openapi/graphql/schema_definition'
+rescue LoadError
+  require_relative 'schema_definition'
+end
+
 module RedmineOpenapi
   module Graphql
     # Samples the API the document describes and records the shape of each
@@ -22,6 +28,10 @@ module RedmineOpenapi
     # path itself, not from a model.
     module ShapeSource
       MAX_SAMPLES = 400
+      # Where the optional sampling identity comes from. A name in the
+      # environment or a plugin setting, never a Redmine class.
+      ENV_KEY = 'REDMINE_OPENAPI_SAMPLING_API_KEY'
+      SETTING_KEY = 'graphql_sampling_api_key'
 
       class << self
         # Returns { "get /issues" => descriptor }.
@@ -290,17 +300,16 @@ module RedmineOpenapi
         # Performs one anonymous GET against the application so a shape can be
         # read. Never raises: an endpoint that refuses an anonymous caller
         # simply yields no shape.
-        # Sampling needs an identity that can see the endpoints a permission
-        # gate would otherwise hide; otherwise half the document stays untyped.
-        # The key belongs to an administrator because only that account is
-        # guaranteed to reach every action the document lists.
+        # Performs one anonymous GET against the application so a shape can be
+        # read. Never raises: an endpoint that refuses the caller simply yields
+        # no shape.
         def default_sampler
           lambda do |path|
             next nil unless defined?(::Rails) && ::Rails.respond_to?(:application)
             next nil unless defined?(::Rack::MockRequest)
 
             env = ::Rack::MockRequest.env_for(
-              path, :method => 'GET', 'HTTP_ACCEPT' => 'application/json'
+              sampling_path(path), :method => 'GET', 'HTTP_ACCEPT' => 'application/json'
             )
             key = sampling_api_key
             env['HTTP_X_REDMINE_API_KEY'] = key unless key.nil?
@@ -315,15 +324,36 @@ module RedmineOpenapi
           end
         end
 
-        # Memoised per process: one query, reused for every sample.
+        # Sampling may need an identity, because an endpoint behind a permission
+        # gate answers 403 to anyone else. No Redmine model is named here: the
+        # key comes from the environment or from the plugin settings, so the
+        # plugin stays independent of the application's classes.
         def sampling_api_key
           return @sampling_api_key if defined?(@sampling_api_key)
-          return @sampling_api_key = nil unless defined?(::User)
 
-          user = ::User.where(:admin => true).where.not(:status => 0).first
-          @sampling_api_key = user && user.respond_to?(:api_key) ? user.api_key.to_s : nil
+          @sampling_api_key = configured_api_key
+        end
+
+        def configured_api_key
+          from_env = ENV[ENV_KEY].to_s.strip
+          return from_env unless from_env.empty?
+
+          from_settings = SchemaDefinition.plugin_settings[SETTING_KEY].to_s.strip
+          from_settings.empty? ? nil : from_settings
         rescue StandardError
-          @sampling_api_key = nil
+          nil
+        end
+
+
+        # Redmine treats a request as an API request only when the format is
+        # explicit, so the sample asks for the JSON representation.
+        def sampling_path(path)
+          text = path.to_s
+          return text if text.empty?
+
+          last = text.rindex('/')
+          segment = last.nil? ? text : text[(last + 1)..].to_s
+          segment.include?('.') ? text : "#{text}.json"
         end
 
         def reset_sampling_key!
@@ -351,13 +381,20 @@ module RedmineOpenapi
           return nil unless payload.is_a?(Hash)
           return nil unless payload['fingerprint'] == fingerprint
 
-          restore(payload['shapes'])
+          shapes = restore(payload['shapes'])
+          # An empty cache is never trusted: it means a previous run could not
+          # sample anything, and caching that would disable type inference for
+          # good instead of retrying once the environment allows it.
+          return nil if shapes.nil? || shapes.empty?
+
+          shapes
         rescue StandardError
           nil
         end
 
         def write_cache(cache_path, fingerprint, shapes)
           return if cache_path.nil? || fingerprint.nil?
+          return if shapes.nil? || shapes.empty?
 
           directory = ::File.dirname(cache_path)
           ::FileUtils.mkdir_p(directory) unless ::File.directory?(directory)

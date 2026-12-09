@@ -287,10 +287,56 @@ Sampling covers the whole document, not just top-level lists:
 * Sampling authenticates with an administrator's API key, so endpoints hidden
   behind a permission gate are sampled too. Only `2xx` JSON responses are used.
 
+**Sampling and the REST API setting.** Internal requests ask for the JSON
+representation (`/issues.json`), which Redmine accepts even when
+*Administration → Settings → API → Enable REST web service* is off, so the
+facade works either way. The setting only affects API-key clients reaching
+`/openapi` and `/graphql` directly; the plugin logs one warning at boot when it
+is off. Sampling can be given an identity so permission-gated endpoints are sampled too:
+set **Sampling API Key** in the plugin settings, or `REDMINE_OPENAPI_SAMPLING_API_KEY`
+(which wins), to an administrator's API key. Without it, gated endpoints answer `403`
+and keep the `JSON` scalar. The plugin never looks up an account itself — it
+names no Redmine model.
+
+### Upstream failures
+
+A field that the endpoint rejects is a failure, never data. Statuses map to
+typed GraphQL errors: `401` → `UNAUTHENTICATED`, `403` → `FORBIDDEN`, `404` →
+`NOT_FOUND`, `406` → `NOT_ACCEPTABLE`, other non-2xx → `UPSTREAM_<code>`. When
+Redmine sends an error message, it is surfaced; nothing else is leaked.
+
 What remains `JSON`: endpoints where no sample could be read at all (no data, a
-non-JSON body, or a parameter with no matching collection), `DELETE` operations,
-and every route when **Infer GraphQL Types from API Responses** is off. That is a
-documented degradation, not a hidden failure.
+non-JSON body, `403`, or a parameter with no matching collection), `DELETE`
+operations, and every route when **Infer GraphQL Types from API Responses** is
+off. That is a documented degradation, not a hidden failure.
+
+### Pagination
+
+A field is paged when the sampled response shows a collection — Redmine's own
+list envelope (`{"projects": [...], "total_count": n, "offset": 0, "limit": 25}`)
+or a bare JSON array. Such fields take typed `offset` and `limit` arguments, the
+same names and semantics as the REST API:
+
+```graphql
+{
+  getProjectsIndex(offset: 0, limit: 2) {
+    totalCount
+    offset
+    limit
+    projects { id name }
+  }
+}
+```
+
+Single-record fields have no paging arguments. Nothing about a route is assumed:
+if the response is not a collection, no paging is offered.
+
+### Type names
+
+Generated types are named after the operation that produced them, so
+introspection reads clearly: `GeneratedGetProjectsIndex` wraps the response and
+`GeneratedGetProjectsIndexProjects` is its element type. A digest suffix is added
+only when two different shapes would otherwise claim the same name.
 
 ### Limits and cost
 
@@ -403,6 +449,24 @@ endpoints also send a weak `ETag`, so clients can use `If-None-Match` and get
 
 ## Development
 
+Run the plugin's own suites (no host application needed):
+
+```
+ruby test/unit/redmine_openapi/<name>_test.rb
+```
+
+Run the suites that need the host application:
+
+```
+sh plugins/redmine_openapi/test/run.sh
+```
+
+`test/run.sh` points Bundler at `test/bundle_config/config`, because Redmine's
+`.bundle/config` excludes the development and test groups; no project file is
+modified.
+
+## Development
+
 ```
 test/
 ├── test_helper.rb                  Redmine test base + permission helper
@@ -438,7 +502,28 @@ and a Spectral lint of a generated document (`.spectral.yaml`).
 ## Release notes
 
 The full history is in [CHANGELOG.md](CHANGELOG.md). Current plugin version:
-**1.0.1**.
+**1.1.0**.
+
+### 1.1.0 — 2026-12-09
+
+Added
+
+- Typed `offset`/`limit` pagination on collection fields, matching Redmine's own
+  API contract.
+- Readable generated type names (`GeneratedGetProjectsIndexProjects`).
+
+Fixed
+
+- The plugin could not boot: `init.rb` called `initializer`, which
+  `Redmine::Plugin` does not define. Replaced with
+  `Rails.configuration.to_prepare`.
+- Every field returned 406 when the REST API was disabled, because Redmine only
+  treats a request as an API request when the format is explicit.
+- Upstream failures were returned as successful data instead of typed GraphQL
+  errors (`FORBIDDEN`, `NOT_FOUND`, `UNAUTHENTICATED`, `UPSTREAM_<code>`).
+- An empty sampling result was cached forever, disabling type inference.
+- Session identity was not carried into the internal request.
+- The host-application suites could not run; `test/run.sh` now runs them.
 
 ### Unreleased
 
