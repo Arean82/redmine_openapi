@@ -1,83 +1,390 @@
-<div style="background:#fff; border:1px solid #dde3ea; border-radius:8px; padding:18px 22px; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
-  <h3 style="margin:0 0 14px 0; font-size:12px; text-transform:uppercase; letter-spacing:0.6px; color:#3c6ea6;"><%= l(:label_openapi_settings) %></h3>
-  <div class="box tabular settings" style="border:none; box-shadow:none; padding:0; margin:0;">
-    <p>
-      <label for="settings_ui_engine"><%= l(:label_openapi_ui_engine) %></label>
-      <%= select_tag 'settings[ui_engine]',
-            options_for_select([
-              ['Swagger UI (Interactive)', 'swagger'],
-              ['RapiDoc (Fast & Customisable)', 'rapidoc'],
-              ['Stoplight Elements (Enterprise)', 'elements']
-            ], @settings['ui_engine'].presence || 'swagger'),
-            id: 'settings_ui_engine' %>
-    </p>
-    <p>
-      <label for="settings_base_path"><%= l(:label_openapi_base_path) %></label>
-      <%= text_field_tag 'settings[base_path]', @settings['base_path'].presence || 'openapi', id: 'settings_base_path', size: 25 %>
-      <em class="info"><%= l(:label_openapi_base_path_hint) %></em>
-    </p>
-    <p>
-      <label for="settings_spec_version"><%= l(:label_openapi_default_spec_version) %></label>
-      <%= select_tag 'settings[spec_version]',
-            options_for_select([
-              ['OpenAPI 3.0.3', '3.0.3'],
-              ['OpenAPI 3.1.0', '3.1.0'],
-              ['OpenAPI 3.2.0', '3.2.0']
-            ], @settings['spec_version'].presence || '3.1.0'),
-            id: 'settings_spec_version' %>
-    </p>
-    <p>
-      <label for="settings_include_plugins"><%= l(:label_openapi_include_plugins) %></label>
-      <%= hidden_field_tag 'settings[include_plugins]', '0' %>
-      <%= check_box_tag 'settings[include_plugins]', '1', @settings['include_plugins'].to_s == '1', id: 'settings_include_plugins' %>
-    </p>
-    <p>
-      <label for="settings_enable_graphql"><%= l(:label_openapi_enable_graphql) %></label>
-      <%= hidden_field_tag 'settings[enable_graphql]', '0' %>
-      <%= check_box_tag 'settings[enable_graphql]', '1', @settings['enable_graphql'].to_s == '1', id: 'settings_enable_graphql' %>
-      <em class="info"><%= l(:label_openapi_enable_graphql_hint) %></em>
-    </p>
-    <p>
-      <label for="settings_graphql_enable_mutations"><%= l(:label_openapi_graphql_mutations) %></label>
-      <%= hidden_field_tag 'settings[graphql_enable_mutations]', '0' %>
-      <%= check_box_tag 'settings[graphql_enable_mutations]', '1', @settings['graphql_enable_mutations'].to_s == '1', id: 'settings_graphql_enable_mutations' %>
-      <em class="info"><%= l(:label_openapi_graphql_mutations_hint) %></em>
-    </p>
-    <p>
-      <label for="settings_graphql_max_depth"><%= l(:label_openapi_graphql_max_depth) %></label>
-      <%= text_field_tag 'settings[graphql_max_depth]', @settings['graphql_max_depth'].presence || '12', id: 'settings_graphql_max_depth', size: 6 %>
-    </p>
-    <p>
-      <label for="settings_graphql_max_complexity"><%= l(:label_openapi_graphql_max_complexity) %></label>
-      <%= text_field_tag 'settings[graphql_max_complexity]', @settings['graphql_max_complexity'].presence || '500', id: 'settings_graphql_max_complexity', size: 8 %>
-    </p>
-    <p>
-      <label for="settings_graphql_rest_cost"><%= l(:label_openapi_graphql_rest_cost) %></label>
-      <%= text_field_tag 'settings[graphql_rest_cost]', @settings['graphql_rest_cost'].presence || '10', id: 'settings_graphql_rest_cost', size: 6 %>
-      <em class="info"><%= l(:label_openapi_graphql_rest_cost_hint) %></em>
-    </p>
-    <p>
-      <label for="settings_graphql_enable_introspection"><%= l(:label_openapi_graphql_introspection) %></label>
-      <%= hidden_field_tag 'settings[graphql_enable_introspection]', '0' %>
-      <%= check_box_tag 'settings[graphql_enable_introspection]', '1', @settings['graphql_enable_introspection'].to_s != '0', id: 'settings_graphql_enable_introspection' %>
-      <em class="info"><%= l(:label_openapi_graphql_introspection_hint) %></em>
-    </p>
-    <p>
-      <label for="settings_graphql_infer_types"><%= l(:label_openapi_graphql_infer_types) %></label>
-      <%= hidden_field_tag 'settings[graphql_infer_types]', '0' %>
-      <%= check_box_tag 'settings[graphql_infer_types]', '1', @settings['graphql_infer_types'].to_s != '0', id: 'settings_graphql_infer_types' %>
-      <em class="info"><%= l(:label_openapi_graphql_infer_types_hint) %></em>
-    </p>
-    <p>
-      <label for="settings_graphql_sampling_api_key"><%= l(:label_openapi_graphql_sampling_key) %></label>
-      <%= text_field_tag 'settings[graphql_sampling_api_key]', @settings['graphql_sampling_api_key'].to_s, id: 'settings_graphql_sampling_api_key', size: 40 %>
-      <em class="info"><%= l(:label_openapi_graphql_sampling_key_hint) %></em>
-    </p>
-    <p>
-      <label for="settings_require_login"><%= l(:label_openapi_require_login) %></label>
-      <%= hidden_field_tag 'settings[require_login]', '0' %>
-      <%= check_box_tag 'settings[require_login]', '1', @settings['require_login'].to_s == '1', id: 'settings_require_login' %>
-      <em class="info"><%= l(:label_openapi_require_login_hint) %></em>
-    </p>
+<style>
+  .roapi-settings {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #1f2937;
+    line-height: 1.45;
+  }
+  .roapi-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 20px;
+    margin-bottom: 16px;
+    background: linear-gradient(135deg, #f8fafc 0%, #eef4fb 100%);
+    border: 1px solid #d5e0ec;
+    border-radius: 10px;
+  }
+  .roapi-header-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: #1e3a5f;
+    letter-spacing: -0.01em;
+  }
+  .roapi-header-sub {
+    margin: 3px 0 0 0;
+    font-size: 12.5px;
+    color: #526071;
+  }
+  .roapi-badge {
+    display: inline-block;
+    padding: 3px 9px;
+    font-size: 11px;
+    font-weight: 600;
+    border-radius: 999px;
+    background: #dbeafe;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+    white-space: nowrap;
+  }
+  .roapi-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    margin-bottom: 16px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    overflow: hidden;
+  }
+  .roapi-card-header {
+    padding: 11px 18px;
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #3c6ea6;
+  }
+  .roapi-card-body {
+    padding: 4px 18px 8px 18px;
+  }
+  .roapi-row {
+    display: grid;
+    grid-template-columns: minmax(210px, 260px) 1fr;
+    gap: 12px 20px;
+    align-items: start;
+    padding: 12px 0;
+    border-bottom: 1px solid #f1f5f9;
+  }
+  .roapi-row:last-child {
+    border-bottom: none;
+  }
+  .roapi-label,
+  .tabular.settings .roapi-settings label:not(.roapi-switch) {
+    font-size: 13px;
+    font-weight: 600;
+    color: #1e293b;
+    padding: 6px 0 0 0 !important;
+    margin: 0 !important;
+    float: none !important;
+    width: auto !important;
+    text-align: left !important;
+    cursor: pointer;
+    display: block;
+  }
+  .tabular.settings .roapi-settings label.roapi-switch {
+    display: inline-flex !important;
+    align-items: center;
+    float: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 38px !important;
+    height: 22px !important;
+    cursor: pointer;
+  }
+  .tabular.settings .roapi-settings p {
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .roapi-label-toggle {
+    padding-top: 2px;
+  }
+  .roapi-control {
+    min-width: 0;
+  }
+  .roapi-control input[type="text"],
+  .roapi-control select {
+    width: 100%;
+    max-width: 360px;
+    padding: 7px 10px;
+    font-size: 13px;
+    color: #0f172a;
+    background-color: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    box-sizing: border-box;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .roapi-control input[type="text"].roapi-wide {
+    max-width: 480px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12.5px;
+  }
+  .roapi-control input[type="text"]:focus,
+  .roapi-control select:focus {
+    outline: none;
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  }
+  .roapi-hint {
+    display: block;
+    margin-top: 5px;
+    font-size: 12px;
+    font-style: normal;
+    color: #64748b;
+  }
+  .roapi-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    padding: 14px 0 8px 0;
+  }
+  .roapi-metric label {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #1e293b;
+    margin-bottom: 6px;
+  }
+  .roapi-metric input[type="text"] {
+    width: 100%;
+    padding: 7px 10px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: #0f172a;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    box-sizing: border-box;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .roapi-metric input[type="text"]:focus {
+    outline: none;
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  }
+  .roapi-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+    user-select: none;
+  }
+  .roapi-switch input[type="checkbox"] {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+    margin: 0;
+  }
+  .roapi-slider {
+    width: 38px;
+    height: 22px;
+    background: #cbd5e1;
+    border-radius: 999px;
+    position: relative;
+    transition: background-color 0.18s ease;
+    flex-shrink: 0;
+  }
+  .roapi-slider::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.25);
+    transition: transform 0.18s ease;
+  }
+  .roapi-switch input[type="checkbox"]:checked + .roapi-slider {
+    background: #2563eb;
+  }
+  .roapi-switch input[type="checkbox"]:checked + .roapi-slider::after {
+    transform: translateX(16px);
+  }
+  .roapi-switch input[type="checkbox"]:focus + .roapi-slider {
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22);
+  }
+  @media (max-width: 720px) {
+    .roapi-row {
+      grid-template-columns: 1fr;
+      gap: 6px;
+    }
+    .roapi-grid-3 {
+      grid-template-columns: 1fr;
+    }
+    .roapi-header {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+  }
+</style>
+
+<div class="roapi-settings">
+  <div class="roapi-header">
+    <div>
+      <h3 class="roapi-header-title"><%= l(:label_openapi_settings) %></h3>
+      <p class="roapi-header-sub">Configure documentation rendering, routing, access control, and GraphQL execution limits.</p>
+    </div>
+    <span class="roapi-badge">OpenAPI <%= @settings['spec_version'].presence || '3.1.0' %></span>
+  </div>
+
+  <!-- OpenAPI Documentation -->
+  <div class="roapi-card">
+    <div class="roapi-card-header">OpenAPI Documentation</div>
+    <div class="roapi-card-body">
+      <div class="roapi-row">
+        <label class="roapi-label" for="settings_ui_engine"><%= l(:label_openapi_ui_engine) %></label>
+        <div class="roapi-control">
+          <%= select_tag 'settings[ui_engine]',
+                options_for_select([
+                  ['Swagger UI (Interactive)', 'swagger'],
+                  ['RapiDoc (Fast & Customisable)', 'rapidoc'],
+                  ['Stoplight Elements (Enterprise)', 'elements']
+                ], @settings['ui_engine'].presence || 'swagger'),
+                id: 'settings_ui_engine' %>
+        </div>
+      </div>
+
+      <div class="roapi-row">
+        <label class="roapi-label" for="settings_spec_version"><%= l(:label_openapi_default_spec_version) %></label>
+        <div class="roapi-control">
+          <%= select_tag 'settings[spec_version]',
+                options_for_select([
+                  ['OpenAPI 3.0.3', '3.0.3'],
+                  ['OpenAPI 3.1.0', '3.1.0'],
+                  ['OpenAPI 3.2.0', '3.2.0']
+                ], @settings['spec_version'].presence || '3.1.0'),
+                id: 'settings_spec_version' %>
+        </div>
+      </div>
+
+      <div class="roapi-row">
+        <label class="roapi-label" for="settings_base_path"><%= l(:label_openapi_base_path) %></label>
+        <div class="roapi-control">
+          <%= text_field_tag 'settings[base_path]', @settings['base_path'].presence || 'openapi', id: 'settings_base_path', size: 25 %>
+          <em class="roapi-hint"><%= l(:label_openapi_base_path_hint) %></em>
+        </div>
+      </div>
+
+      <div class="roapi-row">
+        <label class="roapi-label roapi-label-toggle" for="settings_include_plugins"><%= l(:label_openapi_include_plugins) %></label>
+        <div class="roapi-control">
+          <label class="roapi-switch" for="settings_include_plugins">
+            <%= hidden_field_tag 'settings[include_plugins]', '0' %>
+            <%= check_box_tag 'settings[include_plugins]', '1', @settings['include_plugins'].to_s == '1', id: 'settings_include_plugins' %>
+            <span class="roapi-slider" aria-hidden="true"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="roapi-row">
+        <label class="roapi-label roapi-label-toggle" for="settings_require_login"><%= l(:label_openapi_require_login) %></label>
+        <div class="roapi-control">
+          <label class="roapi-switch" for="settings_require_login">
+            <%= hidden_field_tag 'settings[require_login]', '0' %>
+            <%= check_box_tag 'settings[require_login]', '1', @settings['require_login'].to_s == '1', id: 'settings_require_login' %>
+            <span class="roapi-slider" aria-hidden="true"></span>
+          </label>
+          <em class="roapi-hint"><%= l(:label_openapi_require_login_hint) %></em>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GraphQL Explorer & Runtime -->
+  <div class="roapi-card">
+    <div class="roapi-card-header">GraphQL Explorer &amp; Runtime</div>
+    <div class="roapi-card-body">
+      <div class="roapi-row">
+        <label class="roapi-label roapi-label-toggle" for="settings_enable_graphql"><%= l(:label_openapi_enable_graphql) %></label>
+        <div class="roapi-control">
+          <label class="roapi-switch" for="settings_enable_graphql">
+            <%= hidden_field_tag 'settings[enable_graphql]', '0' %>
+            <%= check_box_tag 'settings[enable_graphql]', '1', @settings['enable_graphql'].to_s == '1', id: 'settings_enable_graphql' %>
+            <span class="roapi-slider" aria-hidden="true"></span>
+          </label>
+          <em class="roapi-hint"><%= l(:label_openapi_enable_graphql_hint) %></em>
+        </div>
+      </div>
+
+      <div class="roapi-row">
+        <label class="roapi-label roapi-label-toggle" for="settings_graphql_enable_mutations"><%= l(:label_openapi_graphql_mutations) %></label>
+        <div class="roapi-control">
+          <label class="roapi-switch" for="settings_graphql_enable_mutations">
+            <%= hidden_field_tag 'settings[graphql_enable_mutations]', '0' %>
+            <%= check_box_tag 'settings[graphql_enable_mutations]', '1', @settings['graphql_enable_mutations'].to_s == '1', id: 'settings_graphql_enable_mutations' %>
+            <span class="roapi-slider" aria-hidden="true"></span>
+          </label>
+          <em class="roapi-hint"><%= l(:label_openapi_graphql_mutations_hint) %></em>
+        </div>
+      </div>
+
+      <div class="roapi-row">
+        <label class="roapi-label roapi-label-toggle" for="settings_graphql_enable_introspection"><%= l(:label_openapi_graphql_introspection) %></label>
+        <div class="roapi-control">
+          <label class="roapi-switch" for="settings_graphql_enable_introspection">
+            <%= hidden_field_tag 'settings[graphql_enable_introspection]', '0' %>
+            <%= check_box_tag 'settings[graphql_enable_introspection]', '1', @settings['graphql_enable_introspection'].to_s != '0', id: 'settings_graphql_enable_introspection' %>
+            <span class="roapi-slider" aria-hidden="true"></span>
+          </label>
+          <em class="roapi-hint"><%= l(:label_openapi_graphql_introspection_hint) %></em>
+        </div>
+      </div>
+
+      <div class="roapi-row">
+        <label class="roapi-label roapi-label-toggle" for="settings_graphql_infer_types"><%= l(:label_openapi_graphql_infer_types) %></label>
+        <div class="roapi-control">
+          <label class="roapi-switch" for="settings_graphql_infer_types">
+            <%= hidden_field_tag 'settings[graphql_infer_types]', '0' %>
+            <%= check_box_tag 'settings[graphql_infer_types]', '1', @settings['graphql_infer_types'].to_s != '0', id: 'settings_graphql_infer_types' %>
+            <span class="roapi-slider" aria-hidden="true"></span>
+          </label>
+          <em class="roapi-hint"><%= l(:label_openapi_graphql_infer_types_hint) %></em>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GraphQL Security & Limits -->
+  <div class="roapi-card">
+    <div class="roapi-card-header">GraphQL Security &amp; Limits</div>
+    <div class="roapi-card-body">
+      <div class="roapi-grid-3">
+        <div class="roapi-metric">
+          <label for="settings_graphql_max_depth"><%= l(:label_openapi_graphql_max_depth) %></label>
+          <%= text_field_tag 'settings[graphql_max_depth]', @settings['graphql_max_depth'].presence || '12', id: 'settings_graphql_max_depth', size: 6 %>
+        </div>
+        <div class="roapi-metric">
+          <label for="settings_graphql_max_complexity"><%= l(:label_openapi_graphql_max_complexity) %></label>
+          <%= text_field_tag 'settings[graphql_max_complexity]', @settings['graphql_max_complexity'].presence || '500', id: 'settings_graphql_max_complexity', size: 8 %>
+        </div>
+        <div class="roapi-metric">
+          <label for="settings_graphql_rest_cost"><%= l(:label_openapi_graphql_rest_cost) %></label>
+          <%= text_field_tag 'settings[graphql_rest_cost]', @settings['graphql_rest_cost'].presence || '10', id: 'settings_graphql_rest_cost', size: 6 %>
+          <em class="roapi-hint"><%= l(:label_openapi_graphql_rest_cost_hint) %></em>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Type Inference Sampling -->
+  <div class="roapi-card">
+    <div class="roapi-card-header">Type Inference Sampling</div>
+    <div class="roapi-card-body">
+      <div class="roapi-row">
+        <label class="roapi-label" for="settings_graphql_sampling_api_key"><%= l(:label_openapi_graphql_sampling_key) %></label>
+        <div class="roapi-control">
+          <%= text_field_tag 'settings[graphql_sampling_api_key]', @settings['graphql_sampling_api_key'].to_s, id: 'settings_graphql_sampling_api_key', size: 40, class: 'roapi-wide' %>
+          <em class="roapi-hint"><%= l(:label_openapi_graphql_sampling_key_hint) %></em>
+        </div>
+      </div>
+    </div>
   </div>
 </div>
